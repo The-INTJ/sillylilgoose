@@ -245,8 +245,10 @@ def outdoors():
         x=.75+i*.20
         part("reed",x,2.45+.16*math.sin(i),.45,.055,.055,.85,"leaf","disc")
         part("reed tip",x,2.45+.16*math.sin(i),.88,.12,.12,.28,"wood","ball")
-    for x,z in [(-4.8,-3.1),(-.25,-3.4),(4.9,-3.2),(-4.9,3.2),(4.9,3.3)]: tree(x,z,.89)
+    for x,z in [(-4.8,-3.1),(-.25,-3.4),(4.9,-3.2),(-4.9,3.2)]: tree(x,z,.89)
     for x,z in [(-3,.85),(-3.28,1.12),(-1,2.82),(3.9,2.1),(-.78,-2.65)]: flower(x,z,.16,"cream")
+    # Low planting keeps the brook gate visible from the cottage path.
+    for x,z in [(4.95,3.35),(5.18,3.55),(4.71,3.58)]: flower(x,z,.16,"rose")
     for gate in json.loads((ROOT/"src/game/pond-gates.json").read_text()).values(): fence_gate(gate)
     export_set("pond.glb")
 
