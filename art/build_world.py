@@ -177,18 +177,18 @@ def cottage():
     part("bookshelf",-4.04,-3.15,1.52,1.45,.47,.13,"wood")
     for x in [-4.85,4.85]:
         for z in [-2.5,2.4]: part("side rail",x,z,.32,.22,2.0,.64,"cream")
-    part("woven rug",-.5,0,.03,5.0,3.45,.065,"berry","disc")
-    part("rug border",-.5,0,.075,4.8,3.26,.05,"rose","disc")
-    part("rug heart",-.5,0,.106,4.45,2.94,.035,"cream","disc")
+    part("woven rug",0,0,.03,5.0,3.45,.065,"berry","disc")
+    part("rug border",0,0,.075,4.8,3.26,.05,"rose","disc")
+    part("rug heart",0,0,.106,4.45,2.94,.035,"cream","disc")
     for i in range(28):
         a=i*math.tau/28
-        stitch=part("rug stitching",-.5+2.18*math.cos(a),1.42*math.sin(a),.135,.12,.045,.02,"honey","ball")
+        stitch=part("rug stitching",2.18*math.cos(a),1.42*math.sin(a),.135,.12,.045,.02,"honey","ball")
         stitch.rotation_euler.z=-a-math.pi/2
     for i in range(6):
         a=i*math.tau/6
-        petal=part("woven petal",-.5+.39*math.cos(a),.39*math.sin(a),.138,.57,.29,.018,"rose","ball")
+        petal=part("woven petal",.39*math.cos(a),.39*math.sin(a),.138,.57,.29,.018,"rose","ball")
         petal.rotation_euler.z=-a
-    part("woven flower center",-.5,0,.15,.33,.33,.02,"butter","disc")
+    part("woven flower center",0,0,.15,.33,.33,.02,"butter","disc")
     for x in [-3.98,-2.75]:
         for z in [-1.3,.3]: part("bed foot",x,z,.22,.18,.18,.42,"wood")
     part("bedstead",-3.35,-.5,.40,1.85,2.25,.32,"wood")
