@@ -165,7 +165,8 @@ def foley():
     add("seed",(0,hush(.14,15),.31),(.09,chirp(242,129,.10),.42))
     add("water",*[(i*.065,chirp(590+i*54,255+i*16,.115),.38-i*.018) for i in range(6)])
     chimes("harvest",[74,78,81,86],.078,"pluck")
-    add("reeds",(0,hush(.23,5),.32),(.18,chirp(699,458,.09),.27))
+    add("reeds",(0,hush(.23,18),.045),(0,instrument("pluck",69,.19),.30),
+        (.08,instrument("pluck",74,.19),.26))
     add("weave",(0,hush(.18,8),.27),(.15,hush(.17,7),.21),(.29,instrument("pluck",74,.46),.45))
     add("splash",(0,chirp(390,118,.13),.50),(.035,hush(.31,11),.31),(.19,chirp(431,730,.09),.26))
     add("pet",(0,chirp(255,355,.14,.5,.8),.45),(.19,chirp(320,444,.12,.5,.65),.41))
