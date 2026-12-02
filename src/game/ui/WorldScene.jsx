@@ -151,6 +151,7 @@ function Flower({ x, z, color }) {
   );
 }
 function Scenery({ area, world, now, reduced, onGreet, audio, signals }) {
+  const room = roomForArea(area);
   const { scene } = useGLTF('/game/' + area + (area === 'pond' ? '.glb?v=4' : '.glb?v=5'));
   useEffect(() => {
     scene.traverse((o) => {
@@ -163,8 +164,12 @@ function Scenery({ area, world, now, reduced, onGreet, audio, signals }) {
   return (
     <>
       <primitive object={scene} />
-      {roomForArea(area) && <Furnishings room={roomForArea(area)} world={world} />}
-      {area === 'pond' ? (
+      {room && (
+        <Suspense fallback={null}>
+          <Furnishings room={room} world={world} />
+        </Suspense>
+      )}
+      {area === 'pond' && (
         <>
           {world.crop !== 'empty' &&
             [-2.95, -2.4, -1.85].map((x) => (
@@ -206,7 +211,8 @@ function Scenery({ area, world, now, reduced, onGreet, audio, signals }) {
           {displayed(world, 'blossoms') &&
             [1.1, 1.5, 1.85].map((x) => <Flower key={x} x={x} z={-1.24} color="#ffad9b" />)}
         </>
-      ) : (
+      )}
+      {area === 'cottage' && (
         <>
           <group position={[4, 0.59, 1.96]} rotation={[-0.16, 0, 0.04]}>
             <mesh>

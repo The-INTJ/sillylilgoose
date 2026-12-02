@@ -15,7 +15,7 @@ function Tile({ item, locked, selected, disabled, onClick }) {
       aria-pressed={selected}
     >
       <span
-        className={'sample ' + (item.texture ? 'samplePaper' : '')}
+        className={'sample ' + (item.kind === 'wallpaper' ? 'samplePaper' : '')}
         style={sample ? { backgroundImage: 'url(' + sample + ')' } : undefined}
       >
         {selected && <Check className="sampleMark" size={17} />}

@@ -109,6 +109,7 @@ async function quest(page) {
   await interact(page, 'reeds', 'gather reeds');
   await visit(page, 'garden');
   await page.getByRole('button', { name: /^pick moonbell/ }).click({ timeout: 35000 });
+  await expect(page.getByRole('button', { name: /^plant seed/ })).toBeEnabled();
   await interact(page, 'doorway', 'enter cottage');
   await interact(page, 'workbench', 'weave lily bed');
   await interact(page, 'doorway', 'visit pond');

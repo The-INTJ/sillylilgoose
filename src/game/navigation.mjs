@@ -55,6 +55,7 @@ export function walkable(area, x, z, collisions = true, obstacles = []) {
     const stairs = x < -3.55 && z > 1.35;
     return !(fireplace || bench || stool || stairs);
   }
+  if (area !== 'pond') return true;
   return (
     !touchesGate(x, z) &&
     ((x - 2.7) / 2.15) ** 2 + ((z + 1.28) / 1.6) ** 2 >= 1 &&

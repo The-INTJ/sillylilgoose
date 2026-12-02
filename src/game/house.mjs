@@ -58,7 +58,7 @@ export const furnishings = [
     id: 'lily-print',
     name: 'water lily study',
     kind: 'wall',
-    sample: '/game/water-lily-study.webp',
+    texture: '/game/water-lily-study.webp',
     model: 'painting',
   },
   {
