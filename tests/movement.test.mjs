@@ -32,6 +32,20 @@ test('continuous diagonal speed is frame-independent and checkpoints preserve th
   assert.equal(clearSegment('pond', [0.5, -1], [4.5, -1]), false);
   assert.equal(clearSegment('cottage', [-3, 2], [-4, 2]), false);
 });
+test('obstacle routes break lattice ties by lower x then lower z', () => {
+  const start = [-1.875, -2.125];
+  const dest = [4.5, 0];
+  assert.equal(clearSegment('cottage', start, dest), false);
+  assert.deepEqual(pathTo('cottage', start, dest)[0], [-2, -2.25]);
+});
+
+test('obstacle routes use the closest reachable cell when the nearest cell is blocked', () => {
+  const start = [-4.25, 0.9375];
+  const dest = [-2.6, 2];
+  assert.equal(clearSegment('cottage', start, [-4.25, 1]), false);
+  assert.deepEqual(pathTo('cottage', start, dest)[0], [-4.25, 0.75]);
+});
+
 test('jump winds up, rises, falls and lands exactly at ground level', () => {
   assert.equal(sampleJump(0).pose, 'takeoff');
   assert.ok(sampleJump(0.4).height > sampleJump(0.2).height);
