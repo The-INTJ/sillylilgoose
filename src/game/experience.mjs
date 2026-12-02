@@ -22,10 +22,10 @@ const tester = Object.freeze({
 export function experienceFor(role) {
   return role === 'tester' ? tester : player;
 }
-export function dragonName(w) {
+export function frogName(w) {
   return (
     w.legacy?.petName?.trim() ||
-    (w.nameChosen || w.petName !== 'little dragon' ? w.petName?.trim() : '') ||
+    (w.nameChosen || !['little dragon', 'little frog'].includes(w.petName) ? w.petName?.trim() : '') ||
     ''
   );
 }

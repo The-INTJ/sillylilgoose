@@ -31,7 +31,7 @@ export default function HatchSequence({ onHatch }) {
       setSubmitting(true);
       setStep(STEPS.CELEBRATION);
 
-      // Let the celebration play before transitioning to DragonScene
+      // Let the celebration play before transitioning to FrogScene
       setTimeout(async () => {
         try {
           await onHatch(petName.trim(), playerName.trim());
@@ -75,7 +75,7 @@ export default function HatchSequence({ onHatch }) {
 
       {step === STEPS.ASK_PET_NAME && (
         <div className={styles.step}>
-          <div className={styles.babyDragon}>{'\u{1F409}'}</div>
+          <div className={styles.babyFrog}>{'\u{1F438}'}</div>
           <p className={styles.prompt}>yayyy!</p>
           <p className={styles.prompt}>can i have a name?</p>
           <form onSubmit={handlePetNameSubmit} className={styles.inputForm}>
@@ -84,7 +84,7 @@ export default function HatchSequence({ onHatch }) {
               value={petName}
               onChange={(e) => setPetName(e.target.value)}
               className={styles.nameInput}
-              placeholder="dragon name..."
+              placeholder="frog name..."
               autoFocus
               maxLength={30}
             />
@@ -101,7 +101,7 @@ export default function HatchSequence({ onHatch }) {
 
       {step === STEPS.CELEBRATION && (
         <div className={styles.celebration}>
-          <div className={styles.rollingDragon}>{'\u{1F409}'}</div>
+          <div className={styles.rollingFrog}>{'\u{1F438}'}</div>
           <p className={styles.celebrationText}>
             yay!! i love my name. you&apos;re my favorite person, {playerName}! {'\u{1F495}'}
           </p>

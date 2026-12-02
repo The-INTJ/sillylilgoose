@@ -28,7 +28,7 @@ import {
 import { catalog, catalogFor, roadmap, spots, labels, near, objective, verb } from '../world.mjs';
 import Workbench from './Workbench';
 import { useTravel } from './useTravel';
-import { experienceFor, dragonName, pondConnected } from '../experience.mjs';
+import { experienceFor, frogName, pondConnected } from '../experience.mjs';
 import Keepsakes from './Keepsakes';
 import PondLetter from './PondLetter';
 import { useGameAudio } from './useGameAudio';
@@ -204,7 +204,7 @@ function Login({ preview, onEnter, error, setError }) {
       <div
         className="loginArt"
         role="img"
-        aria-label="mint dragon asleep on a berry quilt beside a pond window"
+        aria-label="mint frog asleep on a berry quilt beside a pond window"
       />
       <form className="loginCard" onSubmit={submit}>
         <div className="imprint">
@@ -215,7 +215,7 @@ function Login({ preview, onEnter, error, setError }) {
           <br />
           pond
         </h1>
-        <p>{dev ? 'open your testing cottage' : 'your dragon is home.'}</p>
+        <p>{dev ? 'open your testing cottage' : 'your frog is home.'}</p>
         {dev && !preview && (
           <label>
             email
@@ -311,7 +311,7 @@ export default function Game() {
       if (serial !== generation.current) return;
       if (
         experienceFor(data.role).recoverPet &&
-        (data.world.legacy?.stage !== 'hatched' || !dragonName(data.world))
+        (data.world.legacy?.stage !== 'hatched' || !frogName(data.world))
       ) {
         let local = null;
         try {
@@ -463,7 +463,7 @@ export default function Game() {
   );
   const allowMotion = useCallback(() => {
     if (!current.current) return false;
-    if (experience.nameBeforeMoving && !dragonName(current.current)) {
+    if (experience.nameBeforeMoving && !frogName(current.current)) {
       setPanel('name');
       return false;
     }
@@ -622,9 +622,9 @@ export default function Game() {
         {experience.showDetails && (
           <>
             <h1>{title}</h1>
-            <div className="dragonName">
+            <div className="frogName">
               <span className="levelDot" />
-              {world.petName} <span>·</span> lv. {world.level}
+              {frogName(world) || 'little frog'} <span>·</span> lv. {world.level}
             </div>
           </>
         )}
@@ -721,8 +721,9 @@ export default function Game() {
                   }
                 }}
               >
+                <Image className="namingPortrait" src="/game/frog-portrait.webp" width={124} height={124} alt="" />
                 <label>
-                  dragon name
+                  frog name
                   <input
                     autoFocus
                     maxLength={40}
@@ -754,7 +755,7 @@ export default function Game() {
                 <div
                   className="journalArt"
                   role="img"
-                  aria-label="the dragon resting in its cottage"
+                  aria-label="the frog resting in its cottage"
                 />
                 <h3>the first lily</h3>
                 <p>{objective(world, now)}</p>
@@ -860,7 +861,7 @@ export default function Game() {
                 </fieldset>
                 <p>
                   <CircleHelp size={17} /> tap the floor or hold WASD / arrows to walk. on
-                  touchscreens, hold your dragon and drag to steer. flick up and back to your
+                  touchscreens, hold your frog and drag to steer. flick up and back to your
                   steering finger’s previous spot to jump. on a keyboard, press space. choose a map
                   pin to approach it, then press E or tap the action.
                 </p>

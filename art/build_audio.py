@@ -1,5 +1,8 @@
 """Render the original scores and sound-effect atlas. Requires Python, NumPy and ffmpeg."""
+import io
 import json
+import wave
+import zipfile
 import subprocess
 from pathlib import Path
 
@@ -135,6 +138,18 @@ def layer(*parts):
     return out
 
 
+def export_player_sounds(cues):
+    """Individual mono PCM cues for sound editors and game-engine import."""
+    with zipfile.ZipFile(ROOT / "art/Frog sounds.zip", "w") as package:
+        for name, samples in cues.items():
+            raw = io.BytesIO()
+            with wave.open(raw, "wb") as wav:
+                wav.setparams((1, 2, RATE, 0, "NONE", "not compressed"))
+                wav.writeframes((np.clip(samples, -1, 1) * 32767).astype("<i2").tobytes())
+            package.writestr(zipfile.ZipInfo(name + ".wav"), raw.getvalue(),
+                             compress_type=zipfile.ZIP_DEFLATED)
+
+
 def foley():
     effects={}
     def add(name,*layers):
@@ -143,17 +158,24 @@ def foley():
     def chimes(name,notes,space=.10,voice="bell"):
         add(name,*[(i*space,instrument(voice,n,.48),.56-i*.035) for i,n in enumerate(notes)])
 
-    for place,frequency,width in [("wood",173,17),("grass",112,5)]:
+    # Soft pad contacts and a higher, shorter call distinguish the player from the pond residents.
+    for place, frequency, width in [("wood", 170, 18), ("grass", 116, 6)]:
         for i in range(3):
-            add(f"{place}{i}",(0,chirp(frequency+i*9,60,.082),.43),
-                (.012,hush(.095+i*.01,width),.24),(.045,hush(.05,4),.09))
-    add("jump",(0,hush(.15,22),.25),(.012,chirp(240,640,.18,.1),.51))
-    add("land",(0,chirp(167,59,.12),.58),(.025,hush(.145,12),.22))
-    add("sniff",(0,hush(.16,9),.28),(.24,hush(.12,7),.22),(.37,chirp(400,530,.10),.22))
-    add("stretch",(0,chirp(245,495,.46,.16),.44),(.46,chirp(490,290,.22),.31))
-    add("snore",(0,chirp(107,152,.64,.45,.85),.31),(.02,hush(.68,48),.19),(.82,chirp(402,302,.38),.16))
-    add("sleep",(0,hush(.55,32),.21),(.24,instrument('bell',76,.75),.29))
-    add("wake",(0,chirp(188,390,.36,.17),.46),(.38,chirp(406,520,.13),.28))
+            add(f"{place}{i}", (0, chirp(frequency+i*6, 62, .07), .30),
+                (.020, hush(.07, width), .14), (.052, chirp(475+i*28, 695, .036), .105))
+    add("jump", (0, hush(.09, 18), .16), (.01, chirp(335, 718, .13, .19, .42), .40))
+    add("land", (0, chirp(173, 77, .09), .41), (.025, hush(.11, 12), .18),
+        (.062, chirp(419, 281, .053, .14), .16))
+    add("peep", (0, chirp(465, 670, .105, .3, .58), .43),
+        (.17, chirp(550, 448, .13, .26, .65), .34))
+    add("trill", (0, chirp(318, 496, .27, .48, .86), .40),
+        (.32, chirp(512, 384, .15, .35, .76), .37))
+    add("sleepyRibbit", (0, chirp(145, 173, .38, .5, .88), .27),
+        (.1, hush(.40, 45), .084), (.55, chirp(181, 130, .24, .36, .65), .20))
+    add("sleep", (0, hush(.55, 32), .21), (.24, instrument('bell', 76, .75), .29))
+    add("wake", (0, chirp(254, 443, .19, .4, .8), .37),
+        (.21, chirp(404, 601, .12, .32, .68), .33))
+    export_player_sounds(effects)
     add("croak",(0,chirp(248,141,.22,.67,.92),.63),(.31,chirp(230,145,.15,.50,.90),.47))
     add("bubble",(0,chirp(368,809,.08),.52),(.17,chirp(451,1015,.09),.48),(.38,chirp(539,1188,.09),.34))
     add("ember",(0,hush(.103,5),.48),(.21,hush(.043,3),.34),(.38,hush(.14,7),.31))

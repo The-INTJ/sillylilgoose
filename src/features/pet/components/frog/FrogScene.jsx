@@ -2,13 +2,14 @@
 
 import { useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
-import styles from './DragonScene.module.scss';
+import Image from 'next/image';
+import styles from './FrogScene.module.scss';
 import PetMessageRotator from '../PetMessageRotator';
 
 const ENTER_DURATION_MS = 1400;
 const REACTION_DURATION_MS = 850;
-const DRAGON_MODES = ['enter', 'idle', 'walk', 'sniff', 'sit', 'excited'];
-const DRAGON_LANES = ['back', 'mid', 'front'];
+const FROG_MODES = ['enter', 'idle', 'walk', 'sniff', 'sit', 'excited'];
+const FROG_LANES = ['back', 'mid', 'front'];
 const LANE_SETTINGS = {
   back: { offsetY: -16, scale: 0.9, depth: 1 },
   mid: { offsetY: 0, scale: 1, depth: 2 },
@@ -18,7 +19,6 @@ const MODE_CLASS = {
   enter: styles.modeEnter,
   idle: styles.modeIdle,
   walk: styles.modeWalk,
-  sniff: styles.modeSniff,
   sit: styles.modeSit,
   excited: styles.modeExcited,
 };
@@ -26,11 +26,11 @@ const FACING_CLASS = {
   left: styles.faceLeft,
   right: styles.faceRight,
 };
-const DragonViewport = dynamic(() => import('./DragonViewport'), {
+const FrogViewport = dynamic(() => import('./FrogViewport'), {
   ssr: false,
-  loading: () => <DragonArt />,
+  loading: () => <FrogArt />,
 });
-const INITIAL_DRAGON_STATE = {
+const INITIAL_FROG_STATE = {
   x: 18,
   lane: 'mid',
   facing: 'right',
@@ -68,12 +68,12 @@ function pickDestination(currentX) {
 }
 
 function pickLane(currentLane) {
-  const currentIndex = DRAGON_LANES.indexOf(currentLane);
-  const nearbyLanes = DRAGON_LANES.filter((lane, index) => (
+  const currentIndex = FROG_LANES.indexOf(currentLane);
+  const nearbyLanes = FROG_LANES.filter((lane, index) => (
     Math.abs(index - currentIndex) <= 1
   ));
 
-  return Math.random() < 0.7 ? pickRandom(nearbyLanes) : pickRandom(DRAGON_LANES);
+  return Math.random() < 0.7 ? pickRandom(nearbyLanes) : pickRandom(FROG_LANES);
 }
 
 function pickSettleMode() {
@@ -99,83 +99,14 @@ function cx(...classNames) {
   return classNames.filter(Boolean).join(' ');
 }
 
-function DragonArt() {
+function FrogArt() {
   return (
-    <svg className={styles.dragonSvg} viewBox="0 0 240 160" aria-hidden="true">
-      <g className={styles.tailGroup}>
-        <path
-          className={styles.tail}
-          d="M73 90 C 38 89, 24 70, 28 49 C 43 57, 57 61, 69 71 C 57 77, 58 84, 73 90 Z"
-        />
-        <path
-          className={styles.tailTip}
-          d="M27 49 C 17 43, 12 35, 14 27 C 26 30, 33 36, 37 47 Z"
-        />
-      </g>
-
-      <g className={styles.wingBackGroup}>
-        <path
-          className={styles.wingBack}
-          d="M95 74 C 84 44, 94 25, 121 18 C 131 34, 128 52, 140 70 Z"
-        />
-      </g>
-
-      <g className={styles.bodyGroup}>
-        <ellipse className={styles.body} cx="109" cy="92" rx="52" ry="32" />
-        <ellipse className={styles.belly} cx="113" cy="98" rx="30" ry="20" />
-        <path
-          className={styles.spikes}
-          d="M84 64 L94 49 L103 66 L111 46 L121 67 L130 51 L139 70"
-        />
-      </g>
-
-      <g className={styles.legBackA}>
-        <rect className={styles.legFar} x="82" y="106" width="15" height="31" rx="7.5" />
-        <ellipse className={styles.footFar} cx="89.5" cy="139" rx="12" ry="6" />
-      </g>
-
-      <g className={styles.legBackB}>
-        <rect className={styles.legFar} x="108" y="106" width="15" height="31" rx="7.5" />
-        <ellipse className={styles.footFar} cx="115.5" cy="139" rx="12" ry="6" />
-      </g>
-
-      <g className={styles.wingFrontGroup}>
-        <path
-          className={styles.wingFront}
-          d="M124 77 C 117 49, 128 31, 154 29 C 157 47, 149 62, 160 79 Z"
-        />
-      </g>
-
-      <g className={styles.legFrontA}>
-        <rect className={styles.legFront} x="134" y="105" width="16" height="34" rx="8" />
-        <ellipse className={styles.footFront} cx="142" cy="140" rx="13" ry="6.5" />
-      </g>
-
-      <g className={styles.legFrontB}>
-        <rect className={styles.legFront} x="156" y="105" width="16" height="34" rx="8" />
-        <ellipse className={styles.footFront} cx="164" cy="140" rx="13" ry="6.5" />
-      </g>
-
-      <g className={styles.headGroup}>
-        <path className={styles.horn} d="M151 50 L145 31 L160 42 Z" />
-        <path className={styles.horn} d="M168 48 L171 28 L183 43 Z" />
-        <ellipse className={styles.head} cx="168" cy="77" rx="31" ry="27" />
-        <ellipse className={styles.snout} cx="189" cy="90" rx="18" ry="13" />
-        <circle className={styles.nostril} cx="198" cy="88" r="2.1" />
-        <circle className={styles.nostril} cx="193" cy="95" r="1.9" />
-        <ellipse className={styles.cheek} cx="181" cy="99" rx="7" ry="4" />
-        <g className={styles.eyeGroup}>
-          <circle className={styles.eye} cx="175" cy="73" r="4.2" />
-          <circle className={styles.eyeShine} cx="176.7" cy="71.5" r="1.2" />
-        </g>
-        <path className={styles.smile} d="M181 101 C 188 107, 194 107, 199 101" />
-      </g>
-    </svg>
+    <Image src="/game/frog-portrait.webp" alt="" width={160} height={160} className={styles.frogPortrait} />
   );
 }
 
-export default function DragonScene({ petName, ownerName }) {
-  const [dragon, setDragon] = useState(INITIAL_DRAGON_STATE);
+export default function FrogScene({ petName, ownerName }) {
+  const [frog, setFrog] = useState(INITIAL_FROG_STATE);
   const [isExcited, setIsExcited] = useState(false);
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
   const reactionTimeoutRef = useRef(null);
@@ -201,7 +132,7 @@ export default function DragonScene({ petName, ownerName }) {
     if (prefersReducedMotion) return undefined;
 
     const frameId = window.requestAnimationFrame(() => {
-      setDragon((current) => (
+      setFrog((current) => (
         current.mode === 'enter'
           ? { ...current, x: 50, travelMs: ENTER_DURATION_MS }
           : current
@@ -216,32 +147,32 @@ export default function DragonScene({ petName, ownerName }) {
 
     let timeoutId;
 
-    if (dragon.mode === 'enter') {
+    if (frog.mode === 'enter') {
       timeoutId = window.setTimeout(() => {
-        setDragon((current) => (
+        setFrog((current) => (
           current.mode === 'enter'
             ? { ...current, mode: 'idle', travelMs: 0 }
             : current
         ));
-      }, dragon.travelMs + 120);
+      }, frog.travelMs + 120);
 
       return () => window.clearTimeout(timeoutId);
     }
 
-    if (dragon.mode === 'walk') {
+    if (frog.mode === 'walk') {
       timeoutId = window.setTimeout(() => {
-        setDragon((current) => (
+        setFrog((current) => (
           current.mode === 'walk'
             ? { ...current, mode: pickSettleMode(), travelMs: 0 }
             : current
         ));
-      }, dragon.travelMs + 80);
+      }, frog.travelMs + 80);
 
       return () => window.clearTimeout(timeoutId);
     }
 
     timeoutId = window.setTimeout(() => {
-      setDragon((current) => {
+      setFrog((current) => {
         const nextX = pickDestination(current.x);
 
         return {
@@ -252,10 +183,10 @@ export default function DragonScene({ petName, ownerName }) {
           travelMs: getTravelDuration(current.x, nextX),
         };
       });
-    }, getSettleDelay(dragon.mode));
+    }, getSettleDelay(frog.mode));
 
     return () => window.clearTimeout(timeoutId);
-  }, [dragon, prefersReducedMotion]);
+  }, [frog, prefersReducedMotion]);
 
   useEffect(() => (
     () => {
@@ -277,35 +208,35 @@ export default function DragonScene({ petName, ownerName }) {
     }, REACTION_DURATION_MS);
   };
 
-  const renderedDragon = prefersReducedMotion
+  const renderedFrog = prefersReducedMotion
     ? {
-        ...dragon,
+        ...frog,
         x: 50,
         lane: 'mid',
         facing: 'right',
         mode: 'idle',
         travelMs: 0,
       }
-    : dragon;
-  const activeMode = isExcited ? 'excited' : renderedDragon.mode;
-  const lane = LANE_SETTINGS[renderedDragon.lane];
+    : frog;
+  const activeMode = isExcited ? 'excited' : renderedFrog.mode;
+  const lane = LANE_SETTINGS[renderedFrog.lane];
   const trackStyle = {
-    left: `${renderedDragon.x}%`,
-    '--dragon-y': `${lane.offsetY}px`,
-    '--dragon-scale': lane.scale,
-    '--travel-ms': `${renderedDragon.travelMs}ms`,
-    '--dragon-depth': lane.depth,
+    left: `${renderedFrog.x}%`,
+    '--frog-y': `${lane.offsetY}px`,
+    '--frog-scale': lane.scale,
+    '--travel-ms': `${renderedFrog.travelMs}ms`,
+    '--frog-depth': lane.depth,
   };
 
   return (
     <div className={styles.scene}>
-      <div className={styles.nameTag}>{petName ?? 'little dragon'}</div>
+      <div className={styles.nameTag}>{petName ?? 'little frog'}</div>
 
       <div className={styles.stage}>
         <div className={styles.stageGlow} aria-hidden="true" />
         <div className={styles.ground} aria-hidden="true" />
 
-        <div className={styles.dragonTrack} style={trackStyle}>
+        <div className={styles.frogTrack} style={trackStyle}>
           {isExcited && (
             <div className={styles.reactionBubble}>wheeee!</div>
           )}
@@ -313,15 +244,15 @@ export default function DragonScene({ petName, ownerName }) {
           <button
             type="button"
             className={cx(
-              styles.dragonButton,
-              FACING_CLASS[renderedDragon.facing],
+              styles.frogButton,
+              FACING_CLASS[renderedFrog.facing],
             )}
             onClick={handleDelight}
-            aria-label={`Play with ${petName ?? 'your dragon'}`}
+            aria-label={`Play with ${petName ?? 'your frog'}`}
           >
             <span className={cx(styles.pose, MODE_CLASS[activeMode])}>
               <span className={styles.shadow} aria-hidden="true" />
-              <DragonViewport
+              <FrogViewport
                 activeMode={activeMode}
                 prefersReducedMotion={prefersReducedMotion}
               />

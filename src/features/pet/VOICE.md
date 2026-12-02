@@ -1,6 +1,6 @@
 # Pet Voice & Language Guide
 
-This document defines how the egg and dragon speak throughout the experience.
+This document defines how the egg and frog speak throughout the experience.
 The only voices are **the pet itself** and **you (the player)**. There is no
 third-party narrator saying "it loves you" — every line is either the pet
 speaking in first person, or minimal UI chrome.
@@ -11,7 +11,7 @@ speaking in first person, or minimal UI chrome.
 
 | Rule | ✅ Do | ❌ Don't |
 |------|-------|---------|
-| First person only | "i'm hungry" | "the dragon is hungry" |
+| First person only | "i'm hungry" | "the frog is hungry" |
 | Lowercase | "can i have more fire?" | "Can I Have More Fire?" |
 | Soft requests, not demands | "can i have more fire?" | "Feed me now!" / "Feed me please!" |
 | Short & simple | "...warm..." | "The egg sits quietly by the warm fire, waiting patiently…" |
@@ -55,15 +55,15 @@ celebration:      "yay!! i love my name. you're my favorite person, {playerName}
 
 ---
 
-## Dragon Voice
+## Frog Voice
 
-Baby dragon — playful, affectionate, a little chaotic. Still uses lowercase.
+Baby frog — playful, affectionate, a little chaotic. Still uses lowercase.
 Sentences are short. Emotions are big.
 
 ```
 idle:        "i love being with you, {ownerName}! 💕"
 rolling:     "wheeee!"
-very happy:  "you're the best! 🐉"
+very happy:  "you're the best! 🐸"
 ```
 
 ---
@@ -91,5 +91,5 @@ Prefer neutral phrasing; never narrate the pet in third person.
 
 ## 3D Scene Notes (future)
 
-When the dragon lives in a real 3D scene (React Three Fiber), speech bubbles
-and text should follow the same rules — the dragon still speaks, never the UI.
+When the frog lives in a real 3D scene (React Three Fiber), speech bubbles
+and text should follow the same rules — the frog still speaks, never the UI.

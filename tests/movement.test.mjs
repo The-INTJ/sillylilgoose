@@ -10,7 +10,7 @@ import {
   sampleJump,
   jumpDuration,
 } from '../src/game/navigation.mjs';
-import { dragonName, experienceFor, pondConnected } from '../src/game/experience.mjs';
+import { frogName, experienceFor, pondConnected } from '../src/game/experience.mjs';
 
 test('continuous diagonal speed is frame-independent and checkpoints preserve the path', () => {
   for (const fps of [30, 60, 120]) {
@@ -43,15 +43,16 @@ test('jump winds up, rises, falls and lands exactly at ground level', () => {
 });
 test('existing names, genuine old receipts and experience permissions survive the upgrade', () => {
   const w = freshWorld();
-  assert.equal(dragonName(w), '');
+  assert.equal(frogName(w), '');
+  assert.equal(frogName({ ...w, petName: 'little dragon' }), '');
   assert.equal(pondConnected(w), false);
-  assert.equal(dragonName({ ...w, legacy: { petName: 'Clover' } }), 'Clover');
-  assert.equal(dragonName({ ...w, petName: 'little dragon', nameChosen: true }), 'little dragon');
+  assert.equal(frogName({ ...w, legacy: { petName: 'Clover' } }), 'Clover');
+  assert.equal(frogName({ ...w, petName: 'little dragon', nameChosen: true }), 'little dragon');
   assert.equal(pondConnected({ ...w, latestAward: { id: 'old' } }), true);
   assert.ok(!experienceFor('player').panels.includes('journal'));
   assert.ok(experienceFor('tester').panels.includes('journal'));
   const named = applyAction(w, { type: 'name', name: '  Mint  ' }).world;
-  assert.equal(dragonName(named), 'Mint');
+  assert.equal(frogName(named), 'Mint');
   assert.throws(() => applyAction(named, { type: 'name', name: 'New' }), /already has a name/);
   const door = { ...named, pos: spots.cottage.door };
   assert.throws(() => applyAction(door, { type: 'interact', target: 'door' }), /connect Claude/);

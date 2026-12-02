@@ -134,7 +134,7 @@
 }
 .brand,
 .headerTools,
-.dragonName,
+.frogName,
 .gameHeader button,
 .toolShelf,
 .questCard,
@@ -192,7 +192,7 @@
   height: 2px;
   background: #946e64;
 }
-.dragonName {
+.frogName {
   gap: 0.4rem;
   font-size: 13px;
 }
@@ -554,7 +554,11 @@
 .discovery .actionBar {
   margin-left: auto;
 }
-.dragonHandle {
+.namingPortrait {
+  display: block;
+  margin: 0 auto 0.5rem;
+}
+.frogHandle {
   display: none;
 }
 .drawer form label,
@@ -568,13 +572,19 @@
   font-size: 0.85rem;
 }
 @media (pointer: coarse) {
-  .dragonHandle {
+  .frogHandle {
     display: block;
-    width: clamp(46px, 13vw, 84px);
-    height: clamp(48px, 15vw, 88px);
+    width: 0;
+    height: 0;
+    overflow: visible;
+    pointer-events: none;
     touch-action: none;
     user-select: none;
     -webkit-touch-callout: none;
+  }
+  .frogHandle path {
+    pointer-events: all;
+    touch-action: none;
   }
   .toolShelf {
     display: none;

@@ -16,7 +16,7 @@ import {
   objective,
 } from '../world.mjs';
 import { transact, verifyToken, legacyPet, localPreview } from './store.mjs';
-import { dragonName, experienceFor, pondConnected } from '../experience.mjs';
+import { frogName, experienceFor, pondConnected } from '../experience.mjs';
 
 const digest = (x) => createHash('sha256').update(x).digest('hex');
 const equals = (a, b) =>
@@ -32,7 +32,7 @@ const topics = {
   help: { routes: ['GET /api/v1/help/{topic}'], example: 'GET /api/v1/help/earnings' },
   world: {
     routes: ['GET /api/v1/world'],
-    description: 'Dragon, wallet, inventory, location, quest and recent earnings.',
+    description: 'Player frog, wallet, inventory, location, quest and recent earnings.',
   },
   catalog: {
     routes: ['GET /api/v1/catalog'],
@@ -336,7 +336,7 @@ export async function handle(req, parts) {
     }
     if (topic === 'migration') {
       const existing = await transact((tx) => tx.get(key));
-      if (existing?.legacy?.stage === 'hatched' && dragonName(existing))
+      if (existing?.legacy?.stage === 'hatched' && frogName(existing))
         return reply({ imported: false }, topic);
       const fallback = recover(b.local);
       let old;
@@ -356,7 +356,7 @@ export async function handle(req, parts) {
           const w = await readWorld(tx, key);
           if (
             w.legacy &&
-            ((w.legacy.stage === 'hatched' && (dragonName(w) || !pet.petName)) ||
+            ((w.legacy.stage === 'hatched' && (frogName(w) || !pet.petName)) ||
               pet.stage !== 'hatched')
           )
             return { imported: false };
@@ -430,7 +430,7 @@ export async function handle(req, parts) {
           const w = await readWorld(tx, key);
           requireThat(b.revision === w.revision, 'world changed, refresh before trying again', 409);
           if (experienceFor(role).nameBeforeMoving && ['walk', 'move', 'jump'].includes(b.type))
-            requireThat(dragonName(w), 'name your wittle fwend', 409);
+            requireThat(frogName(w), 'name your wittle fwend', 409);
           const result = applyAction(w, b);
           tx.set(key, result.world);
           return result;
