@@ -674,3 +674,26 @@
   background: #bc9b75;
   border-radius: 50%;
 }
+
+.soundSettings {
+  margin: 0.5rem 0 1rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 0.55rem 0.8rem;
+}
+.soundSettings label {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin: 0.45rem 0;
+}
+.soundSettings input[type='range'] {
+  width: 6em;
+  flex: 1;
+  accent-color: var(--plum);
+}
+.soundSettings output {
+  width: 3em;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}

@@ -6,6 +6,7 @@ import { once } from 'node:events';
 import { createServer } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import atlas from '../src/game/sound-atlas.json' with { type: 'json' };
 
 const dir = await mkdtemp(path.join(os.tmpdir(), 'little-pond-browser-'));
 const socket = createServer().listen(0, '127.0.0.1');
@@ -105,6 +106,15 @@ try {
     const page = await context.newPage();
     activePage = page;
     page.on('pageerror', (e) => errors.push(e.message));
+    // Observe real Web Audio sources after decoding; no audio APIs or assets are stubbed.
+    await page.addInitScript(() => {
+      window.playedGooseSounds = [];
+      const original = AudioBufferSourceNode.prototype.start;
+      AudioBufferSourceNode.prototype.start = function (...args) {
+        window.playedGooseSounds.push([this.loop, args[1] ?? 0, this.buffer?.duration]);
+        return original.apply(this, args);
+      };
+    });
     await page.goto(url);
     if (mobile) {
       await page.getByRole('button', { name: 'developer login' }).click();
@@ -164,6 +174,25 @@ try {
       await page.getByRole('button', { name: 'back to the door' }).click();
     } else {
       await page.getByRole('button', { name: 'testing workbench' }).click();
+      await page.getByRole('button', { name: 'spin the book' }).click();
+      await page.waitForFunction(
+        (offset) => window.playedGooseSounds.some(([loop, start]) => !loop && start === offset),
+        atlas.book[0],
+      );
+      await page.waitForFunction(
+        (offset) => window.playedGooseSounds.some(([loop, start]) => !loop && start === offset),
+        atlas.shelve[0],
+      );
+      await page.getByRole('button', { name: 'ember pop' }).click();
+      await page.waitForFunction(
+        (offset) => window.playedGooseSounds.some(([loop, start]) => !loop && start === offset),
+        atlas.ember[0],
+      );
+      await page.getByRole('button', { name: 'dragon idle' }).click();
+      await page.waitForFunction(
+        (offset) => window.playedGooseSounds.some(([loop, start]) => !loop && start === offset),
+        atlas.snore[0],
+      );
       await page.getByRole('checkbox', { name: 'Claude connected' }).click();
       await expect(page.getByRole('checkbox', { name: 'Claude connected' })).toBeChecked();
       await page.getByRole('button', { name: 'close panel' }).click();
@@ -208,8 +237,24 @@ try {
         .toBeGreaterThan(beforeTap + 0.2);
     }
     await quest(page);
+    await page.waitForFunction(
+      () =>
+        window.playedGooseSounds.some(
+          ([loop, , duration]) => loop && duration > 60 && duration < 64,
+        ) && window.playedGooseSounds.some(([loop, , duration]) => loop && duration > 68),
+    );
+    for (const cue of ['jump', 'land', 'door', 'water', 'weave', 'splash', 'croak']) {
+      assert.ok(
+        await page.evaluate(
+          (offset) => window.playedGooseSounds.some(([loop, start]) => !loop && start === offset),
+          atlas[cue][0],
+        ),
+        'missing sound ' + cue,
+      );
+    }
     if (mobile) {
       await page.getByRole('button', { name: 'testing workbench' }).click();
+      await page.getByRole('button', { name: 'frog idle' }).click();
       await page.getByRole('checkbox', { name: 'show grid' }).click();
       await expect(page.getByRole('checkbox', { name: 'show grid' })).toBeChecked();
       await page.getByRole('button', { name: 'load the first lily' }).click();
@@ -217,6 +262,11 @@ try {
       await expect(page.getByText(/assertion passed/).last()).toBeVisible();
     } else {
       await page.getByRole('button', { name: 'settings', exact: true }).click();
+      await page.getByRole('checkbox', { name: 'mute all sound' }).check();
+      await page.reload();
+      await page.getByRole('button', { name: 'settings', exact: true }).click();
+      await expect(page.getByRole('checkbox', { name: 'mute all sound' })).toBeChecked();
+      await page.getByRole('checkbox', { name: 'mute all sound' }).uncheck();
       await page.getByRole('button', { name: 'sign out / switch login' }).click();
       const credit = () =>
         fetch(url + '/api/v1/earnings', {

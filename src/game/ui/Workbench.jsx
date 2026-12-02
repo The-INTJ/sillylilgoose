@@ -1,5 +1,6 @@
 'use client';
 import { useState } from 'react';
+import { ambientActors } from '../ambient.mjs';
 import { pondConnected } from '../experience.mjs';
 import {
   catalog,
@@ -87,6 +88,30 @@ export default function Workbench({ world, run }) {
               }[key]
             }
           </label>
+        ))}
+      </fieldset>
+      <fieldset>
+        <legend>idle moments</legend>
+        {ambientActors.map((actor) => (
+          <button
+            key={actor}
+            onClick={() => one('ambience', { target: actor })}
+            disabled={
+              ((actor === 'book' || actor === 'fire') && world.area !== 'cottage') ||
+              (actor === 'fire' && world.hearthLit === false) ||
+              (actor === 'frog' &&
+                (world.area !== 'pond' || (!world.bedsPlaced && !displayed(world, 'frog'))))
+            }
+          >
+            {
+              {
+                dragon: 'dragon idle',
+                frog: 'frog idle',
+                fire: 'ember pop',
+                book: 'spin the book',
+              }[actor]
+            }
+          </button>
         ))}
       </fieldset>
       <fieldset>

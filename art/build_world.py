@@ -78,9 +78,16 @@ def export_set(filename):
     # Batch static scenery by material to keep mobile draw calls low.
     bpy.context.view_layer.update()
     audit([o for o in bpy.context.scene.objects if o.type=="MESH"],Path(filename).stem)
-    bpy.ops.object.select_all(action="SELECT")
-    bpy.context.view_layer.objects.active = bpy.context.selected_objects[0]
-    bpy.ops.object.join()
+    parts = list(bpy.context.scene.objects)
+    book = [o for o in parts if o.get("shelf_book")]
+    def batch(objects, name):
+        bpy.ops.object.select_all(action="DESELECT")
+        for o in objects: o.select_set(True)
+        bpy.context.view_layer.objects.active = objects[0]
+        bpy.ops.object.join()
+        bpy.context.object.name = name
+    batch([o for o in parts if not o.get("shelf_book")], "Scenery")
+    if book: batch(book, "ShelfStorybook")
     bpy.ops.export_scene.gltf(filepath=str(OUT/filename),export_format="GLB",export_yup=True)
 
 def curtain(x, side):
@@ -155,6 +162,16 @@ def cottage():
         log=part("hearth log",i*.16,-2.43,.236,.47,.13,.105,"wood","ball")
         log.rotation_euler.z=i*.29
     for i in range(4):
+        if i==2:
+            x=-4.42+i*.21
+            pieces=[part("little storybook",x,-3.12,1.80,.12,.263,.417,"cream")]
+            for side in (-1,1):
+                pieces.append(part("little storybook",x+side*.071,-3.12,1.802,.018,.298,.434,"lavender"))
+            pieces.append(part("little storybook",x,-2.977,1.802,.153,.031,.430,"lavender"))
+            for height in (1.67,1.93):
+                pieces.append(part("little storybook",x,-2.956,height,.113,.011,.022,"butter"))
+            for piece in pieces: piece["shelf_book"]=True
+            continue
         book=part("little storybook",-4.42+i*.21,-3.12,1.585+(.43+(i%2)*.12)/2,.16,.30,.43+(i%2)*.12,["leaf","rose","lavender","butter"][i])
         book.rotation_euler.y=.12 if i==3 else 0
     part("bookshelf",-4.04,-3.15,1.52,1.45,.47,.13,"wood")
