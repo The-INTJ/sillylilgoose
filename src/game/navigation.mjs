@@ -1,5 +1,6 @@
 import pondGates from './pond-gates.json' with { type: 'json' };
 import surfaces from './scene-surfaces.json' with { type: 'json' };
+export const FROG_SCALE = 0.84;
 export const WALK_SPEED = 3.35;
 export const JUMP = { gravity: 16, impulse: 5.65, takeoff: 0.1, landing: 0.17 };
 export const jumpDuration = JUMP.takeoff + (2 * JUMP.impulse) / JUMP.gravity + JUMP.landing;
@@ -30,7 +31,14 @@ export const validPosition = (p) =>
   p.every(Number.isFinite) &&
   Math.abs(p[0]) <= 4.5 &&
   Math.abs(p[1]) <= 2.5;
-// The outer posts span 2.76 units in the Blender model. Include room for the dragon's feet.
+// Eddy’s widest resting silhouette reaches 0.755 Blender units from his turning axis. Sweep that
+// footprint in every heading, including when a stationary frog turns on the spot.
+export const frogRadius = 0.76 * FROG_SCALE;
+function touchesBox(dx, dz, halfX, halfZ) {
+  return (
+    Math.hypot(Math.max(0, Math.abs(dx) - halfX), Math.max(0, Math.abs(dz) - halfZ)) < frogRadius
+  );
+}
 const gateBounds = Object.values(pondGates).map(({ anchor, angle }) => ({
   anchor,
   cos: Math.cos((angle * Math.PI) / 180),
@@ -40,24 +48,27 @@ function touchesGate(x, z) {
   return gateBounds.some(({ anchor, cos, sin }) => {
     const dx = x - anchor[0],
       dz = z - anchor[1];
-    return Math.abs(dx * cos + dz * sin) < 1.58 && Math.abs(dz * cos - dx * sin) < 0.25;
+    return touchesBox(dx * cos + dz * sin, dz * cos - dx * sin, 1.475, 0.1);
   });
 }
 export function walkable(area, x, z, collisions = true) {
   if (!validPosition([x, z])) return false;
   if (!collisions) return true;
   if (area === 'cottage') {
-    const fireplace = Math.abs(x) < 1.03 && z < -1.88;
-    const bench = x > 2.19 && z < -1.48;
-    const stool = Math.hypot(x - 3.95, z + 1.28) < 0.44;
-    const stairs = x < -3.55 && z > 1.35;
-    return !(fireplace || bench || stool || stairs);
+    return (
+      !touchesBox(x, z + 2.57, 0.94, 0.5) &&
+      !touchesBox(x - 3.25, z + 2.15, 0.925, 0.56) &&
+      Math.hypot(x - 3.95, z + 1.28) >= 0.29 + frogRadius &&
+      !touchesBox(x - 4, z - 1.96, 0.31, 0.09) &&
+      ![2.4, -2.5].some((center) => touchesBox(Math.abs(x) - 4.85, z - center, 0.11, 1)) &&
+      !touchesBox(x + 4.13, z - 2.31, 0.535, 0.605)
+    );
   }
   return (
     !touchesGate(x, z) &&
-    ((x - 2.7) / 2.15) ** 2 + ((z + 1.28) / 1.6) ** 2 >= 1 &&
-    !(x > -3.65 && x < -1.15 && z < -1.13) &&
-    !(x > 0.55 && x < 2.38 && z > 1.96)
+    ((x - 2.7) / (2.075 + frogRadius)) ** 2 + ((z + 1.28) / (1.525 + frogRadius)) ** 2 >= 1 &&
+    !touchesBox(x + 2.4, z + 2, 1.175, 0.69) &&
+    !touchesBox(x - 1.45, z - 2.45, 0.76, 0.2)
   );
 }
 export function clearSegment(area, a, b, collisions = true) {
@@ -68,13 +79,13 @@ export function clearSegment(area, a, b, collisions = true) {
       return false;
   return true;
 }
-// Direct steering is continuous. Only obstacle routing uses a half-unit search lattice.
+// Direct steering is continuous. Only obstacle routing uses a quarter-unit search lattice.
 export function pathTo(area, start, dest, collisions = true) {
   if (!validPosition(dest) || !walkable(area, ...dest, collisions)) return null;
   if (clearSegment(area, start, dest, collisions))
     return String(start) === String(dest) ? [] : [dest];
   const grid = [];
-  for (let x = -4.5; x <= 4.5; x += 0.5) for (let z = -2.5; z <= 2.5; z += 0.5) grid.push([x, z]);
+  for (let x = -4.5; x <= 4.5; x += 0.25) for (let z = -2.5; z <= 2.5; z += 0.25) grid.push([x, z]);
   grid.sort(
     (a, b) =>
       Math.hypot(a[0] - start[0], a[1] - start[1]) - Math.hypot(b[0] - start[0], b[1] - start[1]),
@@ -91,10 +102,10 @@ export function pathTo(area, start, dest, collisions = true) {
       return result;
     }
     for (const [dx, dz] of [
-      [0.5, 0],
-      [-0.5, 0],
-      [0, 0.5],
-      [0, -0.5],
+      [0.25, 0],
+      [-0.25, 0],
+      [0, 0.25],
+      [0, -0.25],
     ]) {
       const p = [cell[0] + dx, cell[1] + dz];
       if (!previous.has(String(p)) && clearSegment(area, cell, p, collisions)) {

@@ -27,7 +27,7 @@ export default function PetProvider({ children }) {
   const handleError = useCallback((nextError) => {
     console.error('Pet experience failed to sync.', nextError);
     if (!mountedRef.current) return false;
-    setError('The dragon could not sync right now.');
+    setError('The frog could not sync right now.');
     syncStorageMode();
     return false;
   }, [syncStorageMode]);

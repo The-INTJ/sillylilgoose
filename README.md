@@ -1,18 +1,18 @@
 # Little Lantern Pond
 
-Play as the original mint dragon in a small 3D cottage and garden. Grow a moonbell, gather reeds, weave a floating bed, and meet the first frog. Real-life task points buy optional additions to the world. Her dragon discovers the world through its doors, furniture and residents. The developer journal shows the quest and the next three regions.
+Play as Eddy, a little mint tree frog, in a small 3D cottage and garden. Grow a moonbell, gather reeds, weave a floating bed, and meet a pond neighbor. Real-life task points buy optional additions to the world. Eddy discovers the world through its doors, furniture and residents. The developer journal shows the quest and the next three regions.
 
 ## Play and test locally
 
-Use Node 22, install with `npm ci`, and run `npm run preview`. Open **http://127.0.0.1:3028** and choose **come inside**. Tap a place pin or the ground, or use WASD / arrow keys to walk. On touchscreens, hold the dragon and drag to steer. A quick upward flick and return to the current steering position makes the dragon jump. On a keyboard, press Space to jump. Press E or tap the contextual action to interact. The first movement prompts for a name if the legacy dragon has none. Settings includes nearby places and inventory on every screen. The desktop inventory shortcut opens the same collection of keepsakes. Purchases start on display. Put them away or display them again by slot without spending points.
+Use Node 22, install with `npm ci`, and run `npm run preview`. Open **http://127.0.0.1:3028** and choose **come inside**. Tap a place pin or the ground, or use WASD / arrow keys to walk. On touchscreens, hold the frog and drag to steer. A quick upward flick and return to the current steering position makes the frog jump. On a keyboard, press Space to jump. Press E or tap the contextual action to interact. Settings includes nearby places and inventory on every screen. The desktop inventory shortcut opens the same collection of keepsakes. The lily-pad beret and berry kerchief unlock through Pond Provisions. Wear them together or individually from inventory. Purchases start equipped. Put them away or display them again by slot without spending points.
 
 Choose **developer login** and use `GOOSE_TEST_PASSWORD` from the private `.goose-preview/credentials.json` file. If already signed in, open settings and switch login. The wrench opens a separate sandbox with character controls, crop time, points, inventory, upgrades, collision, grid and Claude connection toggles, quest presets, save/restore, and a JSON script runner. Load **the first lily** to run the full quest and inspect its results. The local preview remembers the login and saves to the ignored `.goose-preview` directory.
 
 ## Music and idle moments
 
-The cottage waltz and pond tune start after a click, tap or keypress. Settings remembers music volume, effects volume and mute on this device. The dragon’s paws follow its movement over wood or grass. Idle dragon, frog and lit-hearth moments recur after 30–45 visible seconds. The lavender book rises, turns and settles into its slot every three minutes in the cottage.
+The cottage waltz and pond tune start after a click, tap or keypress. Settings remembers music volume, effects volume and mute on this device. The frog’s toe pads sound on contact with wood or grass. Player, pond neighbor and lit-hearth moments recur after 30–45 visible seconds. The lavender book rises, turns and settles into its slot every three minutes in the cottage.
 
-The testing workbench can play an idle moment immediately. An agent can also send `{"type":"ambience","target":"book"}` in a sandbox script with the testing cottage open. Other targets are `dragon`, `frog` and `fire`. The frog needs to be present and the fire needs to be lit. Rebuild the original audio tracks and effects with `py art/build_audio.py` (NumPy and ffmpeg).
+The testing workbench can play an idle moment immediately. An agent can also send `{"type":"ambience","target":"book"}` in a sandbox script with the testing cottage open. Other targets are `player`, `frog` and `fire`. The pond neighbor needs to be present and the fire needs to be lit. Rebuild the original audio tracks and effects with `py art/build_audio.py` (NumPy and ffmpeg).
 
 ## Connect an agent
 
@@ -50,7 +50,7 @@ Post `{"text":"could the next frog be purple?"}` to `/api/v1/notes`. Drew’s ag
 4. Run `npm run agent:setup -- https://your-preview-host.example`. The command creates an ignored, private handoff directory containing `server.env`, `for-her-agent.txt` with the copyable Claude instructions, and `for-drew-agent.txt`. Set the generated server variables for that origin. To revoke a key, replace its server value and redeploy the matching environment. Email only the intended recipient’s handoff.
 5. Verify the HTTPS endpoint with the player-agent key, check its completion receipt in the signed-in game, and use the developer key to run the sandbox quest. If the host protects previews, the requesting agent also needs access through the host’s preview protection.
 
-Browser sign-in uses Firebase local persistence. A new tab starts the dragon at home, keeping inventory, crops, purchases and quest progress. The first player visit imports the legacy `pets/current` record or the browser’s device-only hatch history. Local preview and hosted credentials are independent.
+Browser sign-in uses Firebase local persistence. A new tab starts the frog at home, keeping inventory, crops, purchases and quest progress. The first player visit imports the legacy `pets/current` record or the browser’s device-only hatch history. Local preview and hosted credentials are independent.
 
 ## Verification and art
 
@@ -62,7 +62,7 @@ Browser sign-in uses Firebase local persistence. A new tab starts the dragon at 
 
 ## Player and tester experiences
 
-The browser uses the role returned by verified world access. Add differences to the profile in [experience.mjs](src/game/experience.mjs). Its panel allowlist governs navigation, keyboard shortcuts and panel opening. The player gets the location marker, contextual actions and pocket controls. The tester also sees location details, the journal and workbench. Gameplay rules enforce the pond connection at the door, and the play endpoint enforces first-movement naming for the player. API permissions remain server-owned.
+The browser uses the role returned by verified world access. Add differences to the profile in [experience.mjs](src/game/experience.mjs). Its panel allowlist governs navigation, keyboard shortcuts and panel opening. The player gets the location marker, contextual actions and pocket controls. The tester also sees location details, the journal and workbench. Gameplay rules enforce the pond connection at the door, and Eddy can move as soon as the cottage opens. API permissions remain server-owned.
 
 
 ## Pull request and deployment workflow

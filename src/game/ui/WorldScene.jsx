@@ -2,8 +2,9 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Html, useGLTF } from '@react-three/drei';
-import { AnimationMixer, Box3, LoopOnce, Vector3 } from 'three';
-import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { AnimationMixer, LoopOnce, Vector3 } from 'three';
+import { createFrog, frogAsset } from '../frog-model.mjs';
+import { touchOutline } from './frog-outline';
 import {
   Flower2,
   Hammer,
@@ -16,14 +17,22 @@ import {
   Flame,
   Footprints,
 } from 'lucide-react';
-import { jumpDuration, sampleJump, supportHeight } from '../navigation.mjs';
+import { FROG_SCALE, jumpDuration, sampleJump, supportHeight } from '../navigation.mjs';
 import { PeachQuilt, HearthFire, ShelfBook } from './CottageDecor';
 import { advanceMoment, createMoment, visibleSeconds } from '../ambient.mjs';
-import DragonHandle from './DragonHandle';
-import { spots, labels, isRipe, near, displayed } from '../world.mjs';
+import FrogHandle from './FrogHandle';
+import { spots, labels, isRipe, near, displayed, outfit } from '../world.mjs';
 
 import pondGates from '../pond-gates.json';
 
+// Keep these signs over their props while the wider frog stops at a clear approach.
+const propPins = {
+  mail: [4, 1.22, 1.96],
+  bench: [3.25, 1.52, -2.15],
+  garden: [-2.4, 1.12, -2],
+  reeds: [1.45, 1.35, 2.45],
+  water: [2.3, 1.32, -0.56],
+};
 const icons = {
   upstairs: Footprints,
   garden: Sprout,
@@ -235,36 +244,19 @@ function GameStage({
   jump,
   onGreet,
 }) {
-  const dragon = useGLTF('/game/dragon.glb?v=2');
-  const { model, mixer, actions, scale, base } = useMemo(() => {
-    const model = clone(dragon.scene);
-    model.traverse((o) => {
-      if (o.isMesh) {
-        o.castShadow = true;
-        o.material = o.material.clone();
-        o.material.metalness = 0;
-        o.material.roughness = 0.88;
-        o.material.emissiveIntensity = 0.1;
-      }
-    });
-    model.updateMatrixWorld(true);
-    const bounds = new Box3().setFromObject(model, true);
-    const scale = 1.55 / Math.max(0.00001, bounds.max.y - bounds.min.y);
-    const mixer = new AnimationMixer(model);
-    const actions = Object.fromEntries(dragon.animations.map((a) => [a.name, mixer.clipAction(a)]));
-    return { model, mixer, actions, scale, base: -bounds.min.y * scale };
-  }, [dragon]);
-  const signals = useRef({ dragon: 0, frog: 0, fire: 0, book: 0 });
-  const dragonIdle = useRef(createMoment());
-  const footsteps = useRef({ area: null, x: 0, z: 0, distance: 0, index: 0 });
-  const joints = useMemo(
-    () =>
-      ['head', 'wingL', 'wingR'].map((name) => {
-        const bone = model.getObjectByName(name);
-        return bone ? { bone, rest: bone.quaternion.clone() } : null;
-      }),
-    [model],
-  );
+  const asset = useGLTF(frogAsset);
+  const { model, colliders, clothes, mixer, actions } = useMemo(() => {
+    const frog = createFrog(asset.scene);
+    const mixer = new AnimationMixer(frog.model);
+    const actions = Object.fromEntries(asset.animations.map((a) => [a.name, mixer.clipAction(a)]));
+    return { ...frog, mixer, actions };
+  }, [asset]);
+  const signals = useRef({ player: 0, frog: 0, fire: 0, book: 0 });
+  const playerIdle = useRef(createMoment());
+  const padContact = useRef(0);
+  const throat = useMemo(() => model.getObjectByName('Throat'), [model]);
+  const throatPulse = useRef(1);
+  const pathRef = useRef(null);
   const { camera, size, gl } = useThree();
   const handle = useRef(null),
     actor = useRef(null),
@@ -273,6 +265,11 @@ function GameStage({
     lastSeq = useRef(world.revision);
   const [area, setArea] = useState(world.area);
   const [replayScenery, setReplayScenery] = useState(null);
+  const equipped = outfit(replayScenery || world);
+  const worn = useMemo(() => [equipped.head, equipped.neck], [equipped.head, equipped.neck]);
+  useEffect(() => {
+    for (const garment of clothes) garment.visible = worn.includes(garment.userData.wearable);
+  }, [clothes, worn]);
   const motionState = () => ({
     x: world.pos[0],
     z: world.pos[1],
@@ -337,7 +334,7 @@ function GameStage({
       if (ev.sound) audio.current?.play(ev.sound);
       if (ev.levelUp) audio.current?.play('level', 0.72);
       if (ev.type === 'ambience') {
-        signals.current[ev.target]++;
+        signals.current[ev.target === 'dragon' ? 'player' : ev.target]++;
         m.pause = 0.12;
       } else if (ev.type === 'jump') {
         m.jumpAge = 0;
@@ -404,40 +401,21 @@ function GameStage({
     }
     const still = ['idle', 'nuzzle', 'sleep'].includes(m.pose);
     const idle = advanceMoment(
-      dragonIdle.current,
-      'dragon',
+      playerIdle.current,
+      'player',
       still ? m.area + (m.pose === 'sleep' ? ':sleep' : ':rest') : null,
       visibleSeconds(elapsed),
-      signals.current.dragon,
+      signals.current.player,
     );
     if (idle.started)
       audio.current?.play(
-        m.pose === 'sleep' ? 'snore' : idle.variant === 0 ? 'sniff' : 'stretch',
+        m.pose === 'sleep' ? 'sleepyRibbit' : idle.variant === 0 ? 'peep' : 'trill',
         0.75,
       );
     const flourish = !reduced && idle.age !== null ? Math.sin(Math.PI * idle.progress) ** 2 : 0;
-    const paws = footsteps.current;
-    if (m.pose === 'walk' && paws.area === m.area && !document.hidden) {
-      const distance = Math.hypot(m.x - paws.x, m.z - paws.z);
-      if (distance < 1) paws.distance += distance;
-      if (paws.distance >= 0.71) {
-        paws.distance %= 0.71;
-        audio.current?.play(
-          (m.area === 'cottage' ? 'wood' : 'grass') + (paws.index++ % 3),
-          0.58,
-          0.94 + Math.random() * 0.12,
-        );
-      }
-    } else paws.distance = 0.4;
-    paws.x = m.x;
-    paws.z = m.z;
-    paws.area = m.area;
     if (actor.current) {
       const floor = supportHeight(m.area, [m.x, m.z]);
       const asleep = m.pose === 'sleep';
-      const curlTarget = asleep ? 1 : 0;
-      m.curl =
-        (m.curl ?? curlTarget) + (curlTarget - (m.curl ?? curlTarget)) * Math.min(1, dt * 12);
       m.yaw ??= m.face;
       const turn = Math.atan2(Math.sin(m.face - m.yaw), Math.cos(m.face - m.yaw));
       m.yaw += turn * (reduced ? 1 : 1 - Math.exp(-dt * 18));
@@ -445,19 +423,13 @@ function GameStage({
         height > 0
           ? floor
           : (m.ground ?? floor) + (floor - (m.ground ?? floor)) * Math.min(1, dt * 14);
-      actor.current.position.set(m.x, height + m.ground + base * (asleep ? 0.76 : 1), m.z);
-      handle.current?.position.set(m.x, height + m.ground + (asleep ? 0.5 : 0.78), m.z);
-      actor.current.rotation.set(-0.4 * m.curl, m.yaw, -1.05 * m.curl);
-      const settle = flourish * (idle.variant === 1 && !asleep ? 0.11 : 0);
-      actor.current.scale.set(
-        scale * (1 + 0.03 * m.curl + settle * 0.4),
-        scale * (1 - 0.32 * m.curl - settle),
-        scale,
-      );
+      actor.current.position.set(m.x, height + m.ground, m.z);
+      handle.current?.position.set(m.x, height + m.ground + (asleep ? 0.52 : 0.66), m.z);
+      actor.current.rotation.y = m.yaw;
     }
     const clip = m.pose;
     if (clip === 'walk' && actions.walk)
-      actions.walk.setEffectiveTimeScale((local.active ? local.speed || 3.35 : 4.8) / 1.28);
+      actions.walk.setEffectiveTimeScale((local.active ? local.speed || 3.35 : 4.8) / 2.65);
     if (clip !== currentClip.current) {
       if (clip === 'takeoff' || (clip === 'airborne' && currentClip.current !== 'takeoff'))
         audio.current?.play('jump', 0.82);
@@ -476,23 +448,27 @@ function GameStage({
           next.setLoop(LoopOnce, 1);
           next.clampWhenFinished = true;
         }
-        next.reset().fadeIn(0.12).play();
+        next.reset().fadeIn(clip === 'takeoff' ? 0.035 : 0.09).play();
       }
       currentClip.current = clip;
       gl.domElement.dataset.pose = clip;
     }
-    // Restore the rig before sampling the mixer; idle gestures never accumulate on a held pose.
-    for (const joint of joints) if (joint) joint.bone.quaternion.copy(joint.rest);
-    mixer.update(reduced && ['idle', 'sleep'].includes(clip) ? 0 : dt);
-    for (const joint of joints) if (joint) joint.rest.copy(joint.bone.quaternion);
-    if (flourish) {
-      const sniff = idle.variant === 0;
-      joints[0]?.bone.rotateX(
-        flourish * (sniff ? 0.2 * Math.cos(idle.progress * Math.PI * 6) : -0.24),
+    throat.scale.divideScalar(throatPulse.current);
+    throatPulse.current = 1;
+    if (clip === 'idle' || clip === 'sleep') actions[clip].setEffectiveTimeScale(reduced ? 0 : 1);
+    const strideTime = actions.walk.time;
+    mixer.update(dt);
+    if (clip === 'walk' && actions.walk.time < strideTime && !document.hidden) {
+      audio.current?.play(
+        (m.area === 'cottage' ? 'wood' : 'grass') + (padContact.current++ % 3),
+        0.58,
+        0.94 + Math.random() * 0.12,
       );
-      const spread = flourish * (m.pose === 'sleep' ? 0.13 : sniff ? 0.07 : 0.42);
-      joints[1]?.bone.rotateY(spread);
-      joints[2]?.bone.rotateY(-spread);
+    }
+    if (flourish) {
+      const pulse = flourish * (1 + Math.cos(idle.progress * Math.PI * 8)) / 2;
+      throatPulse.current = 1 + pulse * 0.19;
+      throat.scale.multiplyScalar(throatPulse.current);
     }
     const narrow = size.width < 650;
     const cx = m.x * (narrow ? 0.81 : 0.26),
@@ -501,6 +477,11 @@ function GameStage({
     camera.position.lerp(targetCam, cameraReady.current && !reduced ? 1 - Math.exp(-dt * 6) : 1);
     camera.lookAt(camera.position.x - 0.45, narrow ? 0.45 : 1.25, camera.position.z - 9.8);
     cameraReady.current = true;
+    if (pathRef.current && window.matchMedia('(pointer: coarse)').matches) {
+      camera.updateMatrixWorld();
+      actor.current.updateWorldMatrix(true, true);
+      pathRef.current.setAttribute('d', touchOutline(colliders, camera, size, handle.current, worn));
+    }
   });
   return (
     <>
@@ -531,10 +512,10 @@ function GameStage({
       />
       <group ref={handle}>
         <Html center zIndexRange={[4, 4]}>
-          <DragonHandle steer={steer} jump={jump} />
+          <FrogHandle pathRef={pathRef} steer={steer} jump={jump} />
         </Html>
       </group>
-      <group ref={actor}>
+      <group ref={actor} scale={FROG_SCALE}>
         <primitive object={model} />
       </group>
       {world.showGrid && (
@@ -555,7 +536,7 @@ function GameStage({
         const gate = area === 'pond' && pondGates[id];
         const pin = gate
           ? [gate.anchor[0], 1.24, gate.anchor[1]]
-          : [x, near(world.pos, [x, z]) ? (id === 'quilt' ? 2.35 : 2.05) : 0.85, z];
+          : propPins[id] || [x, near(world.pos, [x, z]) ? (id === 'quilt' ? 2.35 : 2.05) : 0.85, z];
         const Icon = icons[id] || Flower2;
         return (
           <Html key={area + id} position={pin} center zIndexRange={[3, 2]}>

@@ -8,7 +8,7 @@ test('idle countdown uses visible, uninterrupted rest and the book clears its ne
   for (const pick of [0, 0.5, 1]) {
     const clock = createMoment(),
       delay = 30 + 15 * pick;
-    const tick = (mode, seconds) => advanceMoment(clock, 'dragon', mode, seconds, 0, () => pick);
+    const tick = (mode, seconds) => advanceMoment(clock, 'player', mode, seconds, 0, () => pick);
     tick('awake', delay - 1);
     assert.equal(clock.started, false);
     tick(null, 1);
