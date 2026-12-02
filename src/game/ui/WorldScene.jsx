@@ -17,7 +17,8 @@ import {
   Footprints,
 } from 'lucide-react';
 import { jumpDuration, sampleJump, supportHeight } from '../navigation.mjs';
-import { PeachQuilt, HearthFire } from './CottageDecor';
+import { PeachQuilt, HearthFire, ShelfBook } from './CottageDecor';
+import { advanceMoment, createMoment, visibleSeconds } from '../ambient.mjs';
 import DragonHandle from './DragonHandle';
 import { spots, labels, isRipe, near, displayed } from '../world.mjs';
 
@@ -42,16 +43,41 @@ function Orb({ p, scale, color }) {
     </mesh>
   );
 }
-function Frog({ id, x, z, invited, reduced, onGreet, color = '#83c28d' }) {
+function Frog({ id, x, z, invited, reduced, onGreet, audio, signals, color = '#83c28d' }) {
   const body = useRef(null),
     age = useRef(0),
     claimed = useRef(false),
     retryAfter = useRef(0);
+  const idle = useRef(createMoment()),
+    eyes = useRef(null),
+    throat = useRef(null);
   const [arriving] = useState(invited);
   const [speaking, setSpeaking] = useState(false);
   const [finished, setFinished] = useState(false);
   useFrame((_, dt) => {
-    if (!arriving || finished) return;
+    if (!arriving || finished) {
+      const moment = advanceMoment(
+        idle.current,
+        'frog',
+        'rest',
+        visibleSeconds(dt),
+        signals.current.frog,
+      );
+      if (moment.started)
+        audio.current?.play(
+          moment.variant === 0 ? 'croak' : 'bubble',
+          0.64,
+          id === 'lily' ? 1 : 1.16,
+        );
+      const wave = moment.age === null ? 0 : Math.sin(Math.PI * moment.progress) ** 2;
+      const pulse = wave * (0.5 + 0.5 * Math.cos(moment.progress * Math.PI * 6));
+      if (!reduced) {
+        body.current.position.y = 0.32 + (moment.variant === 1 ? 0.17 * pulse : 0);
+        throat.current.scale.setScalar(1 + (moment.variant === 0 ? 1.05 : 0.36) * pulse);
+        eyes.current.scale.y = 1 - 0.68 * pulse;
+      }
+      return;
+    }
     age.current += Math.min(dt, 0.12);
     const t = reduced ? 1 : Math.min(1, age.current / 0.68);
     body.current.position.set(
@@ -63,6 +89,7 @@ function Frog({ id, x, z, invited, reduced, onGreet, color = '#83c28d' }) {
     body.current.scale.set(1 + squash * 0.12, 1 - squash * 0.18, 1 + squash * 0.12);
     if (t === 1 && !claimed.current && invited && age.current >= retryAfter.current) {
       claimed.current = true;
+      if (!speaking) audio.current?.play('croak', 0.8, id === 'lily' ? 1 : 1.16);
       setSpeaking(true);
       onGreet(id).then((ok) => {
         if (!ok) {
@@ -86,12 +113,19 @@ function Frog({ id, x, z, invited, reduced, onGreet, color = '#83c28d' }) {
         </Html>
       )}
       <Orb p={[0, 0.13, 0]} scale={[0.3, 0.22, 0.24]} color={color} />
+      <group ref={throat} position={[0, 0.115, 0.18]}>
+        <Orb p={[0, 0, 0]} scale={[0.12, 0.086, 0.08]} color="#e5dbac" />
+      </group>
+      <group ref={eyes} position={[0, 0.23, 0]}>
+        {[-1, 1].map((sign) => (
+          <group key={sign}>
+            <Orb p={[0.19 * sign, 0.04, 0.08]} scale={[0.113, 0.133, 0.1]} color={color} />
+            <Orb p={[0.19 * sign, 0.07, 0.17]} scale={[0.044, 0.052, 0.026]} color="#503a48" />
+          </group>
+        ))}
+      </group>
       {[-1, 1].map((sign) => (
-        <group key={sign}>
-          <Orb p={[0.19 * sign, 0.27, 0.08]} scale={[0.113, 0.133, 0.1]} color={color} />
-          <Orb p={[0.19 * sign, 0.3, 0.17]} scale={[0.044, 0.052, 0.026]} color="#503a48" />
-          <Orb p={[sign * 0.27, 0.035, 0.11]} scale={[0.15, 0.07, 0.14]} color={color} />
-        </group>
+        <Orb key={sign} p={[sign * 0.27, 0.035, 0.11]} scale={[0.15, 0.07, 0.14]} color={color} />
       ))}
     </group>
   );
@@ -111,8 +145,8 @@ function Flower({ x, z, color }) {
     </group>
   );
 }
-function Scenery({ area, world, now, reduced, onGreet }) {
-  const { scene } = useGLTF('/game/' + area + (area === 'pond' ? '.glb?v=4' : '.glb?v=3'));
+function Scenery({ area, world, now, reduced, onGreet, audio, signals }) {
+  const { scene } = useGLTF('/game/' + area + (area === 'pond' ? '.glb?v=4' : '.glb?v=5'));
   useEffect(() => {
     scene.traverse((o) => {
       if (o.isMesh) {
@@ -146,7 +180,7 @@ function Scenery({ area, world, now, reduced, onGreet }) {
                 x={2.3}
                 z={-0.56}
                 invited={world.area === 'pond' && world.frogInvites?.includes('lily')}
-                {...{ reduced, onGreet }}
+                {...{ reduced, onGreet, audio, signals }}
               />
             </>
           )}
@@ -159,7 +193,7 @@ function Scenery({ area, world, now, reduced, onGreet }) {
                 z={-1.36}
                 color="#bd9fda"
                 invited={world.area === 'pond' && world.frogInvites?.includes('lavender')}
-                {...{ reduced, onGreet }}
+                {...{ reduced, onGreet, audio, signals }}
               />
             </>
           )}
@@ -180,7 +214,8 @@ function Scenery({ area, world, now, reduced, onGreet }) {
             </mesh>
           </group>
           {displayed(world, 'quilt') && <PeachQuilt />}
-          {world.hearthLit !== false && <HearthFire reduced={reduced} />}
+          <ShelfBook scene={scene} {...{ reduced, audio, signals }} />
+          {world.hearthLit !== false && <HearthFire {...{ reduced, audio, signals }} />}
         </>
       )}
     </>
@@ -188,6 +223,7 @@ function Scenery({ area, world, now, reduced, onGreet }) {
 }
 
 function GameStage({
+  audio,
   world,
   driver,
   onWalk,
@@ -218,6 +254,17 @@ function GameStage({
     const actions = Object.fromEntries(dragon.animations.map((a) => [a.name, mixer.clipAction(a)]));
     return { model, mixer, actions, scale, base: -bounds.min.y * scale };
   }, [dragon]);
+  const signals = useRef({ dragon: 0, frog: 0, fire: 0, book: 0 });
+  const dragonIdle = useRef(createMoment());
+  const footsteps = useRef({ area: null, x: 0, z: 0, distance: 0, index: 0 });
+  const joints = useMemo(
+    () =>
+      ['head', 'wingL', 'wingR'].map((name) => {
+        const bone = model.getObjectByName(name);
+        return bone ? { bone, rest: bone.quaternion.clone() } : null;
+      }),
+    [model],
+  );
   const { camera, size, gl } = useThree();
   const handle = useRef(null),
     actor = useRef(null),
@@ -287,7 +334,12 @@ function GameStage({
         m.x = ev.pos[0];
         m.z = ev.pos[1];
       }
-      if (ev.type === 'jump') {
+      if (ev.sound) audio.current?.play(ev.sound);
+      if (ev.levelUp) audio.current?.play('level', 0.72);
+      if (ev.type === 'ambience') {
+        signals.current[ev.target]++;
+        m.pause = 0.12;
+      } else if (ev.type === 'jump') {
         m.jumpAge = 0;
         m.pause = jumpDuration;
       } else if (ev.type === 'walk' || ev.type === 'move') {
@@ -350,6 +402,36 @@ function GameStage({
       setArea(m.area);
       cameraReady.current = false;
     }
+    const still = ['idle', 'nuzzle', 'sleep'].includes(m.pose);
+    const idle = advanceMoment(
+      dragonIdle.current,
+      'dragon',
+      still ? m.area + (m.pose === 'sleep' ? ':sleep' : ':rest') : null,
+      visibleSeconds(elapsed),
+      signals.current.dragon,
+    );
+    if (idle.started)
+      audio.current?.play(
+        m.pose === 'sleep' ? 'snore' : idle.variant === 0 ? 'sniff' : 'stretch',
+        0.75,
+      );
+    const flourish = !reduced && idle.age !== null ? Math.sin(Math.PI * idle.progress) ** 2 : 0;
+    const paws = footsteps.current;
+    if (m.pose === 'walk' && paws.area === m.area && !document.hidden) {
+      const distance = Math.hypot(m.x - paws.x, m.z - paws.z);
+      if (distance < 1) paws.distance += distance;
+      if (paws.distance >= 0.71) {
+        paws.distance %= 0.71;
+        audio.current?.play(
+          (m.area === 'cottage' ? 'wood' : 'grass') + (paws.index++ % 3),
+          0.58,
+          0.94 + Math.random() * 0.12,
+        );
+      }
+    } else paws.distance = 0.4;
+    paws.x = m.x;
+    paws.z = m.z;
+    paws.area = m.area;
     if (actor.current) {
       const floor = supportHeight(m.area, [m.x, m.z]);
       const asleep = m.pose === 'sleep';
@@ -366,12 +448,26 @@ function GameStage({
       actor.current.position.set(m.x, height + m.ground + base * (asleep ? 0.76 : 1), m.z);
       handle.current?.position.set(m.x, height + m.ground + (asleep ? 0.5 : 0.78), m.z);
       actor.current.rotation.set(-0.4 * m.curl, m.yaw, -1.05 * m.curl);
-      actor.current.scale.set(scale * (1 + 0.03 * m.curl), scale * (1 - 0.32 * m.curl), scale);
+      const settle = flourish * (idle.variant === 1 && !asleep ? 0.11 : 0);
+      actor.current.scale.set(
+        scale * (1 + 0.03 * m.curl + settle * 0.4),
+        scale * (1 - 0.32 * m.curl - settle),
+        scale,
+      );
     }
     const clip = m.pose;
     if (clip === 'walk' && actions.walk)
       actions.walk.setEffectiveTimeScale((local.active ? local.speed || 3.35 : 4.8) / 1.28);
     if (clip !== currentClip.current) {
+      if (clip === 'takeoff' || (clip === 'airborne' && currentClip.current !== 'takeoff'))
+        audio.current?.play('jump', 0.82);
+      if (
+        clip === 'land' ||
+        (['takeoff', 'airborne'].includes(currentClip.current) &&
+          !['takeoff', 'airborne'].includes(clip))
+      )
+        audio.current?.play('land', 0.76);
+      if (clip === 'wake') audio.current?.play('wake', 0.66);
       const prev = actions[currentClip.current];
       prev?.fadeOut(0.1);
       const next = actions[clip];
@@ -385,7 +481,19 @@ function GameStage({
       currentClip.current = clip;
       gl.domElement.dataset.pose = clip;
     }
+    // Restore the rig before sampling the mixer; idle gestures never accumulate on a held pose.
+    for (const joint of joints) if (joint) joint.bone.quaternion.copy(joint.rest);
     mixer.update(reduced && ['idle', 'sleep'].includes(clip) ? 0 : dt);
+    for (const joint of joints) if (joint) joint.rest.copy(joint.bone.quaternion);
+    if (flourish) {
+      const sniff = idle.variant === 0;
+      joints[0]?.bone.rotateX(
+        flourish * (sniff ? 0.2 * Math.cos(idle.progress * Math.PI * 6) : -0.24),
+      );
+      const spread = flourish * (m.pose === 'sleep' ? 0.13 : sniff ? 0.07 : 0.42);
+      joints[1]?.bone.rotateY(spread);
+      joints[2]?.bone.rotateY(-spread);
+    }
     const narrow = size.width < 650;
     const cx = m.x * (narrow ? 0.81 : 0.26),
       cz = m.z * (narrow ? 0.55 : 0.28);
@@ -418,6 +526,8 @@ function GameStage({
         now={now}
         reduced={reduced}
         onGreet={onGreet}
+        audio={audio}
+        signals={signals}
       />
       <group ref={handle}>
         <Html center zIndexRange={[4, 4]}>

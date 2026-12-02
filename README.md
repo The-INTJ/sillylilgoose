@@ -8,6 +8,12 @@ Use Node 22, install with `npm ci`, and run `npm run preview`. Open **http://127
 
 Choose **developer login** and use `GOOSE_TEST_PASSWORD` from the private `.goose-preview/credentials.json` file. If already signed in, open settings and switch login. The wrench opens a separate sandbox with character controls, crop time, points, inventory, upgrades, collision, grid and Claude connection toggles, quest presets, save/restore, and a JSON script runner. Load **the first lily** to run the full quest and inspect its results. The local preview remembers the login and saves to the ignored `.goose-preview` directory.
 
+## Music and idle moments
+
+The cottage waltz and pond tune start after a click, tap or keypress. Settings remembers music volume, effects volume and mute on this device. The dragon’s paws follow its movement over wood or grass. Idle dragon, frog and lit-hearth moments recur after 30–45 visible seconds. The lavender book rises, turns and settles into its slot every three minutes in the cottage.
+
+The testing workbench can play an idle moment immediately. An agent can also send `{"type":"ambience","target":"book"}` in a sandbox script with the testing cottage open. Other targets are `dragon`, `frog` and `fire`. The frog needs to be present and the fire needs to be lit. Rebuild the original audio tracks and effects with `py art/build_audio.py` (NumPy and ffmpeg).
+
 ## Connect an agent
 
 Agent requests use HTTPS and `Authorization: Bearer <key>`. Open `/api/v1/help` to discover routes for the supplied credential. Her agent can read the world, catalog, roadmap, and earning receipts, report completions, and exchange plain-text design notes. Spending belongs to the player. An authenticated POST to /api/v1/connect opens the outdoor door at zero points. The first valid earning also connects the pond, and existing earning receipts carry forward.

@@ -1,3 +1,4 @@
+import { ambientActors } from './ambient.mjs';
 import pondGates from './pond-gates.json' with { type: 'json' };
 import { clearSegment, pathTo, validPosition, walkable } from './navigation.mjs';
 export { pathTo, walkable } from './navigation.mjs';
@@ -321,6 +322,43 @@ function interact(s, target, now, option) {
       throw new Problem('unknown place');
   }
 }
+function actionSound(before, cmd, now) {
+  if (cmd.type === 'decorate') return cmd.show ? 'equip' : 'pack';
+  if (cmd.type === 'buy' || cmd.type === 'name') return cmd.type;
+  if (cmd.type !== 'interact') return null;
+  switch (cmd.target) {
+    case 'hearth': {
+      const option = cmd.option ?? (before.hearthLit === false ? 'light' : 'warm');
+      return { light: 'ignite', extinguish: 'douse', warm: 'warm' }[option];
+    }
+    case 'quilt':
+      return 'sleep';
+    case 'door':
+      return 'door';
+    case 'mail':
+      return 'paper';
+    case 'garden':
+      return before.crop === 'empty'
+        ? 'seed'
+        : before.crop === 'planted'
+          ? 'water'
+          : isRipe(before, now)
+            ? 'harvest'
+            : 'reeds';
+    case 'reeds':
+      return 'reeds';
+    case 'bench':
+      return 'weave';
+    case 'water':
+      return before.inventory.beds
+        ? 'splash'
+        : before.bedsPlaced || displayed(before, 'frog')
+          ? 'pet'
+          : 'bubble';
+    default:
+      return 'gate';
+  }
+}
 export function applyAction(world, cmd, now = Date.now()) {
   const s = structuredClone(world);
   let message = '',
@@ -438,6 +476,8 @@ export function applyAction(world, cmd, now = Date.now()) {
     ...s.events,
     {
       seq: s.revision,
+      sound: actionSound(world, cmd, now),
+      levelUp: s.level > world.level,
       type: cmd.type,
       source: typeof cmd.source === 'string' ? cmd.source.slice(0, 64) : null,
       area: s.area,
@@ -493,6 +533,7 @@ export function preset(name) {
   return s;
 }
 export const devCommands = {
+  ambience: '{"type":"ambience","target":"book"} (dragon, frog, fire or book)',
   prices: '{"type":"prices","prices":{"quilt":5,"frog":null}}',
   decorate: '{"type":"decorate","item":"quilt","show":true}',
   jump: '{"type":"jump"}',
@@ -531,6 +572,33 @@ export function devAction(s, cmd, snapshot, now) {
     return { world: setPrices(s, cmd.prices), message: 'sandbox prices updated' };
   const w = structuredClone(s);
   switch (cmd.type) {
+    case 'ambience': {
+      const target = cmd.target;
+      requireThat(ambientActors.includes(target), 'choose dragon, frog, fire or book');
+      if (target === 'frog')
+        requireThat(
+          w.area === 'pond' && (w.bedsPlaced || displayed(w, 'frog')),
+          'visit a resident frog first',
+          409,
+        );
+      if (target === 'book' || target === 'fire')
+        requireThat(w.area === 'cottage', 'visit the cottage first', 409);
+      if (target === 'fire') requireThat(w.hearthLit !== false, 'light the hearth first', 409);
+      w.events = [
+        ...w.events,
+        {
+          seq: w.revision + 1,
+          type: 'ambience',
+          target,
+          area: w.area,
+          pos: w.pos,
+          from: w.pos,
+          path: [],
+          pose: w.pose,
+        },
+      ].slice(-48);
+      break;
+    }
     case 'inspect':
       return { world: w, message: 'inspected' };
     case 'snapshot':

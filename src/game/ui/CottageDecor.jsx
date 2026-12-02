@@ -4,6 +4,7 @@ import { useFrame } from '@react-three/fiber';
 import { useTexture } from '@react-three/drei';
 import { DoubleSide, SphereGeometry, PlaneGeometry, SRGBColorSpace } from 'three';
 import surfaces from '../scene-surfaces.json';
+import { advanceMoment, createMoment, visibleSeconds, bookPose } from '../ambient.mjs';
 
 export function PeachQuilt() {
   const source = useTexture('/game/peach-quilt.webp');
@@ -39,8 +40,48 @@ export function PeachQuilt() {
   );
 }
 
-export function HearthFire({ reduced }) {
-  const flame = useRef(null);
+export function ShelfBook({ scene, reduced, audio, signals }) {
+  const timer = useRef(createMoment());
+  const book = useMemo(() => {
+    const mesh = scene.getObjectByName('ShelfStorybook');
+    return mesh && { mesh, position: mesh.position.clone(), rotation: mesh.rotation.clone() };
+  }, [scene]);
+  useEffect(
+    () => () => {
+      if (book) {
+        book.mesh.position.copy(book.position);
+        book.mesh.rotation.copy(book.rotation);
+      }
+    },
+    [book],
+  );
+  useFrame((_, dt) => {
+    if (!book) return;
+    const moment = advanceMoment(
+      timer.current,
+      'book',
+      'shelf',
+      visibleSeconds(dt),
+      signals.current.book,
+    );
+    if (moment.started) audio.current?.play('book', 0.72);
+    if (moment.ended) audio.current?.play('shelve', 0.67);
+    if (moment.age === null && !moment.ended) return;
+    const { up, forward, turn } = bookPose(moment.progress);
+    book.mesh.position.copy(book.position);
+    book.mesh.rotation.copy(book.rotation);
+    if (!reduced && !moment.ended) {
+      book.mesh.position.set(book.position.x, book.position.y + up, book.position.z + forward);
+      book.mesh.rotateY(turn);
+    }
+  });
+  return null;
+}
+
+export function HearthFire({ reduced, audio, signals }) {
+  const flame = useRef(null),
+    embers = useRef(null),
+    timer = useRef(createMoment());
   const tongue = useMemo(() => {
     const geometry = new SphereGeometry(1, 14, 12);
     const positions = geometry.attributes.position;
@@ -59,7 +100,28 @@ export function HearthFire({ reduced }) {
     return geometry;
   }, []);
   useEffect(() => () => tongue.dispose(), [tongue]);
-  useFrame(({ clock }) => {
+  useFrame(({ clock }, dt) => {
+    const moment = advanceMoment(
+      timer.current,
+      'fire',
+      'lit',
+      visibleSeconds(dt),
+      signals.current.fire,
+    );
+    if (moment.started) audio.current?.play('ember', 0.7, 0.91 + Math.random() * 0.16);
+    const p = moment.progress;
+    embers.current.visible = moment.age !== null && !reduced;
+    if (embers.current.visible)
+      embers.current.children.forEach((spark, i) => {
+        const drift = p * (0.12 + i * 0.025);
+        spark.position.set(
+          (i - 1) * 0.12 + drift * Math.sin(p * 7 + i),
+          0.44 + p * (0.42 + i * 0.12),
+          0.02 + p * 0.06,
+        );
+        spark.scale.setScalar(0.026 * Math.sin(Math.PI * p));
+      });
+
     if (flame.current && !reduced) {
       const t = clock.elapsedTime;
       flame.current.scale.y = 1 + Math.sin(t * 6.8) * 0.075 + Math.sin(t * 11) * 0.035;
@@ -69,6 +131,14 @@ export function HearthFire({ reduced }) {
   return (
     <group position={[0, 0.21, -2.43]}>
       <pointLight color="#ffae57" intensity={2} distance={2.7} decay={2} />
+      <group ref={embers} visible={false}>
+        {[0, 1, 2].map((i) => (
+          <mesh key={i}>
+            <octahedronGeometry args={[1]} />
+            <meshBasicMaterial color="#ffd87d" />
+          </mesh>
+        ))}
+      </group>
       <group ref={flame}>
         {[-1, 0, 1].map((i) => (
           <group key={i} position={[i * 0.19, 0.018, 0.01]} rotation={[0, 0, -i * 0.15]}>

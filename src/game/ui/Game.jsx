@@ -31,6 +31,7 @@ import { useTravel } from './useTravel';
 import { experienceFor, dragonName, pondConnected } from '../experience.mjs';
 import Keepsakes from './Keepsakes';
 import PondLetter from './PondLetter';
+import { useGameAudio } from './useGameAudio';
 import './game.css';
 const WorldScene = dynamic(() => import('./WorldScene'), {
   ssr: false,
@@ -270,6 +271,7 @@ export default function Game() {
     [now, setNow] = useState(Date.now);
   const [reduced, setReduced] = useState(false),
     [busy, setBusy] = useState(false);
+  const { audio, prefs, adjust } = useGameAudio(world?.area);
   const experience = experienceFor(role);
   const setPanel = useCallback(
     (id) => setPanelState(experience.panels.includes(id) ? id : ''),
@@ -283,12 +285,21 @@ export default function Game() {
     generation = useRef(0),
     drawerRef = useRef(null),
     lastFocus = useRef(null);
-  const update = useCallback((w) => {
-    if (!current.current || w.revision >= current.current.revision) {
-      current.current = w;
-      setWorld(w);
-    }
-  }, []);
+  const update = useCallback(
+    (w) => {
+      if (!current.current || w.revision >= current.current.revision) {
+        if (
+          current.current &&
+          w.latestAward?.id &&
+          current.current.latestAward?.id !== w.latestAward.id
+        )
+          audio.current?.play('letter');
+        current.current = w;
+        setWorld(w);
+      }
+    },
+    [audio],
+  );
   const enter = useCallback(async () => {
     const serial = ++generation.current;
     current.current = null;
@@ -559,6 +570,7 @@ export default function Game() {
           <WorldScene
             world={world}
             driver={travel.driver}
+            audio={audio}
             selected={selected}
             onSpot={choose}
             onWalk={walk}
@@ -822,6 +834,30 @@ export default function Game() {
             )}
             {panel === 'settings' && (
               <>
+                <fieldset className="soundSettings">
+                  <legend>sound</legend>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={prefs.muted}
+                      onChange={(e) => adjust('muted', e.target.checked)}
+                    />{' '}
+                    mute all sound
+                  </label>
+                  {['music', 'effects'].map((key) => (
+                    <label key={key}>
+                      {key === 'music' ? 'music volume' : 'sound effects volume'}
+                      <input
+                        type="range"
+                        min="0"
+                        max="100"
+                        value={prefs[key]}
+                        onChange={(e) => adjust(key, Number(e.target.value))}
+                      />
+                      <output>{prefs[key]}%</output>
+                    </label>
+                  ))}
+                </fieldset>
                 <p>
                   <CircleHelp size={17} /> tap the floor or hold WASD / arrows to walk. on
                   touchscreens, hold your dragon and drag to steer. flick up and back to your
