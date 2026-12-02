@@ -3,23 +3,32 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint . --ext .js,.jsx,.ts,.tsx"
+    "lint": "eslint . --ext .js,.jsx,.ts,.tsx",
+    "preview": "node scripts/preview.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "test:browser": "node tests/browser.mjs",
+    "agent:setup": "node scripts/agent-setup.mjs"
   },
   "engines": {
     "node": "22.x"
   },
   "dependencies": {
+    "@fontsource/dm-serif-text": "^5.3.0",
+    "@fontsource/nunito": "^5.3.0",
     "@react-three/drei": "^10.7.7",
     "@react-three/fiber": "^9.5.0",
     "firebase": "^9.17.1",
+    "firebase-admin": "^13.10.0",
+    "lucide-react": "^1.86.0",
     "next": "16.2.2",
     "react": "^19.2.4",
     "react-dom": "^19.2.4",
     "react-firebase-hooks": "^5.1.1",
     "sass": "^1.77.0",
-    "three": "^0.183.2"
+    "three": "^0.182.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "@types/react": "^19.2.14",
     "eslint": "9.39.4",
     "eslint-config-next": "16.2.2",

@@ -1,6 +1,6 @@
-@import '../styles/utility/utility.scss';
-@import '../styles/themes/spring.scss';
-@import '../styles/themes/halloween.scss';
+@use '../styles/utility/utility.scss' as *;
+@use '../styles/themes/spring.scss';
+@use '../styles/themes/halloween.scss';
 
 body {
     font-family: $default-font;

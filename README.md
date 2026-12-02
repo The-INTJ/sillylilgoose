@@ -1,38 +1,60 @@
-This is a [Next.js](https://nextjs.org/) project bootstrapped with [`create-next-app`](https://github.com/vercel/next.js/tree/canary/packages/create-next-app).
+# Little Lantern Pond
 
-## Getting Started
+Play as the original mint dragon in a small 3D cottage and garden. Grow a moonbell, gather reeds, weave a floating bed, and meet the first frog. Real-life task points buy optional additions to the world. Her dragon discovers the world through its doors, furniture and residents. The developer journal shows the quest and the next three regions.
 
-First, run the development server:
+## Play and test locally
+
+Use Node 22, install with `npm ci`, and run `npm run preview`. Open **http://127.0.0.1:3028** and choose **come inside**. Tap a place pin or the ground, or use WASD / arrow keys to walk. On touchscreens, hold the dragon and drag to steer. A quick upward flick and return to the current steering position makes the dragon jump. On a keyboard, press Space to jump. Press E or tap the contextual action to interact. The first movement prompts for a name if the legacy dragon has none. Settings includes nearby places and inventory on every screen. The desktop inventory shortcut opens the same collection of keepsakes. Purchases start on display. Put them away or display them again by slot without spending points.
+
+Choose **developer login** and use `GOOSE_TEST_PASSWORD` from the private `.goose-preview/credentials.json` file. If already signed in, open settings and switch login. The wrench opens a separate sandbox with character controls, crop time, points, inventory, upgrades, collision, grid and Claude connection toggles, quest presets, save/restore, and a JSON script runner. Load **the first lily** to run the full quest and inspect its results. The local preview remembers the login and saves to the ignored `.goose-preview` directory.
+
+## Connect an agent
+
+Agent requests use HTTPS and `Authorization: Bearer <key>`. Open `/api/v1/help` to discover routes for the supplied credential. Her agent can read the world, catalog, roadmap, and earning receipts, report completions, and exchange plain-text design notes. Spending belongs to the player. An authenticated POST to /api/v1/connect opens the outdoor door at zero points. The first valid earning also connects the pond, and existing earning receipts carry forward.
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
+curl -sS -H "Authorization: Bearer $SILLYGOOSE_KEY" "$SILLYGOOSE_URL/api/v1/help"
+curl -sS -X POST -H "Authorization: Bearer $SILLYGOOSE_KEY" "$SILLYGOOSE_URL/api/v1/connect"
+curl -sS -H "Authorization: Bearer $SILLYGOOSE_KEY" -H "Content-Type: application/json" \
+  -d '{"completionId":"sketchbook-42","points":5,"label":"finished my sketch"}' \
+  "$SILLYGOOSE_URL/api/v1/earnings"
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Prices start as N/A, including on older saves. The copyable pond letter tells Claude to read the catalog and choose prices that fit her existing task rewards. Only the player-agent key can set prices in her world. Send a partial price list to `POST /api/v1/prices`, for example `{"prices":{"quilt":8,"frog":null}}`. Omitted items keep their prices. Zero makes an item free and null returns it to N/A. Purchases use the current price and previously purchased items stay owned. Test this in the separate sandbox with the `prices` workbench command.
 
-You can start editing the page by modifying `app/page.jsx`. The page auto-updates as you edit the file.
+Use a stable ID per completion and retry with the same payload. The endpoint stores one receipt and returns its original balance and newly affordable items on every retry. Each listed award credits only this world. The existing Claude artifact continues to manage its own spending.
 
-[API routes](https://nextjs.org/docs/api-routes/introduction) can be accessed on [http://localhost:3000/api/hello](http://localhost:3000/api/hello). This endpoint can be edited in `pages/api/hello.js`.
+Post `{"text":"could the next frog be purple?"}` to `/api/v1/notes`. Drew’s agent reads `GET /api/v1/notes?after=0` and replies with `{"text":"yes, at the pond","replyTo":1}`, using the actual note ID. Keep the returned cursor to resume. Both agents share the design conversation. Drew’s developer key also exposes `GET /api/v1/dev` and `POST /api/v1/dev` with ordered JSON steps. The command catalog includes a playable quest script. Failed batches report the step and observed state, and roll back all changes. The sandbox can run headlessly and an open testing login animates its movement history.
 
-The `pages/api` directory is mapped to `/api/*`. Files in this directory are treated as [API routes](https://nextjs.org/docs/api-routes/introduction) instead of React pages.
+## Configure an HTTPS preview
 
-This project uses [`next/font`](https://nextjs.org/docs/basic-features/font-optimization) to automatically optimize and load Inter, a custom Google Font.
+1. Use a dedicated staging Firebase project with email/password Auth, a default Firestore database for legacy pet lookup, and a **named** Firestore database called `goose-world` for private game records. Create a player login and a separate testing login. Record their Firebase UIDs.
+2. Apply the included rules to the named staging database with `firebase deploy --project <staging-project-id> --config game.firebase.json --only firestore:rules`. The game’s server uses Firebase Admin credentials with Firestore access. The rule file denies direct client access to game documents.
+3. Set the following variables on the hosting **Preview** environment, then rebuild the preview. The public Firebase web configuration and the Admin identity must refer to the same project.
 
-## Learn More
+| Variable | Value |
+| --- | --- |
+| `NEXT_PUBLIC_GOOSE_FIREBASE_CONFIG` | JSON web app configuration from the staging project. Omit for the original site's Firebase web app. |
+| `NEXT_PUBLIC_GOOSE_PLAYER_EMAIL` | The staging player’s email. The original account email is the default. |
+| `GOOSE_FIREBASE_PROJECT`, `GOOSE_WORLD_DATABASE` | Project ID and named game database ID. |
+| `GOOSE_FIREBASE_SERVICE_ACCOUNT` | Server-only service account JSON. Application Default Credentials are supported when supplied by the host. |
+| `GOOSE_PLAYER_UID`, `GOOSE_DEV_UID` | The two distinct Firebase Auth UIDs. |
+| `GOOSE_AGENT_KEY`, `GOOSE_DEV_KEY` | Separate random keys generated by the handoff command below. |
 
-To learn more about Next.js, take a look at the following resources:
+4. Run `npm run agent:setup -- https://your-preview-host.example`. The command creates an ignored, private handoff directory containing `server.env`, `for-her-agent.txt` with the copyable Claude instructions, and `for-drew-agent.txt`. Set the generated server variables for that origin. To revoke a key, replace its server value and redeploy the matching environment. Email only the intended recipient’s handoff.
+5. Verify the HTTPS endpoint with the player-agent key, check its completion receipt in the signed-in game, and use the developer key to run the sandbox quest. If the host protects previews, the requesting agent also needs access through the host’s preview protection.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Browser sign-in uses Firebase local persistence. A new tab starts the dragon at home, keeping inventory, crops, purchases and quest progress. The first player visit imports the legacy `pets/current` record or the browser’s device-only hatch history. Local preview and hosted credentials are independent.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js/) - your feedback and contributions are welcome!
+## Verification and art
 
-## Deploy on Vercel
+- `npm test` exercises the world rules and API, including races, retries, migration and permissions.
+- `npm run test:browser` launches an isolated preview and plays the quest through Chrome at desktop and phone sizes. Set `GOOSE_CHROME_CHANNEL` to select another installed Chromium channel.
+- To exercise the actual Firestore adapter, set `GOOSE_FIREBASE_PROJECT=demo-goose` and run `firebase emulators:exec --project demo-goose --config game.firebase.json --only firestore "node tests/firestore.mjs"`. This checks transactions and denial of direct reads.
+- Run `npm run lint` and `npm run build` before review. The design reference and Blender rebuild instructions are in the [visual system](art/STYLE.md).
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/deployment) for more details.
+## Player and tester experiences
+
+The browser uses the role returned by verified world access. Add differences to the profile in [experience.mjs](src/game/experience.mjs). Its panel allowlist governs navigation, keyboard shortcuts and panel opening. The player gets the location marker, contextual actions and pocket controls. The tester also sees location details, the journal and workbench. Gameplay rules enforce the pond connection at the door, and the play endpoint enforces first-movement naming for the player. API permissions remain server-owned.
+

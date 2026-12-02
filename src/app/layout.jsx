@@ -2,8 +2,8 @@ import './globals.scss'
 import AppShell from '@/components/AppShell';
 
 export const metadata = {
-  title: 'App For Adeline',
-  description: 'App For Adeline',
+  title: 'Little Lantern Pond',
+  description: 'Little Lantern Pond',
   icons: {
     icon: '/favicon.ico',
   },
@@ -12,7 +12,7 @@ export const metadata = {
 export const viewport = {
   width: 'device-width',
   initialScale: 1,
-  maximumScale: 1,
+
 };
 
 export default function RootLayout({ children }) {
@@ -22,3 +22,4 @@ export default function RootLayout({ children }) {
     </html>
   )
 }
+

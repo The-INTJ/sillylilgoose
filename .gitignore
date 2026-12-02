@@ -30,3 +30,11 @@ yarn-error.log*
 
 # vercel
 .vercel
+
+# Private local game preview
+.goose-preview/
+playwright-report/
+test-results/
+firebase-debug.log
+firestore-debug.log
+art/__pycache__/

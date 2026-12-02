@@ -1,0 +1,487 @@
+'use client';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { Html, useGLTF } from '@react-three/drei';
+import { AnimationMixer, Box3, LoopOnce, Vector3 } from 'three';
+import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import {
+  Flower2,
+  Hammer,
+  Mail,
+  DoorOpen,
+  Sprout,
+  Waves,
+  Wheat,
+  Moon,
+  Flame,
+  Footprints,
+} from 'lucide-react';
+import { jumpDuration, sampleJump, supportHeight } from '../navigation.mjs';
+import { PeachQuilt, HearthFire } from './CottageDecor';
+import DragonHandle from './DragonHandle';
+import { spots, labels, isRipe, near, displayed } from '../world.mjs';
+
+import pondGates from '../pond-gates.json';
+
+const icons = {
+  upstairs: Footprints,
+  garden: Sprout,
+  bench: Hammer,
+  mail: Mail,
+  door: DoorOpen,
+  reeds: Wheat,
+  water: Waves,
+  quilt: Moon,
+  hearth: Flame,
+};
+function Orb({ p, scale, color }) {
+  return (
+    <mesh position={p} scale={scale}>
+      <sphereGeometry args={[1, 14, 10]} />
+      <meshStandardMaterial color={color} roughness={0.9} />
+    </mesh>
+  );
+}
+function Frog({ id, x, z, invited, reduced, onGreet, color = '#83c28d' }) {
+  const body = useRef(null),
+    age = useRef(0),
+    claimed = useRef(false),
+    retryAfter = useRef(0);
+  const [arriving] = useState(invited);
+  const [speaking, setSpeaking] = useState(false);
+  const [finished, setFinished] = useState(false);
+  useFrame((_, dt) => {
+    if (!arriving || finished) return;
+    age.current += Math.min(dt, 0.12);
+    const t = reduced ? 1 : Math.min(1, age.current / 0.68);
+    body.current.position.set(
+      x - 0.78 * (1 - t),
+      0.32 + 0.65 * 4 * t * (1 - t),
+      z + 0.53 * (1 - t),
+    );
+    const squash = reduced ? 0 : Math.max(0, 1 - Math.abs(age.current - 0.73) / 0.1);
+    body.current.scale.set(1 + squash * 0.12, 1 - squash * 0.18, 1 + squash * 0.12);
+    if (t === 1 && !claimed.current && invited && age.current >= retryAfter.current) {
+      claimed.current = true;
+      setSpeaking(true);
+      onGreet(id).then((ok) => {
+        if (!ok) {
+          claimed.current = false;
+          retryAfter.current = age.current + 3;
+        }
+      });
+    }
+    if (age.current > 4.4 && !invited) {
+      setSpeaking(false);
+      setFinished(true);
+    }
+  });
+  return (
+    <group ref={body} position={[x, 0.32, z]}>
+      {speaking && (
+        <Html center position={[0, 0.85, 0]} zIndexRange={[5, 4]} style={{ pointerEvents: 'none' }}>
+          <span className="frogHello" role="status">
+            {id === 'lily' ? 'ribbit! you saved me a seat!' : 'room for one more ribbit?'}
+          </span>
+        </Html>
+      )}
+      <Orb p={[0, 0.13, 0]} scale={[0.3, 0.22, 0.24]} color={color} />
+      {[-1, 1].map((sign) => (
+        <group key={sign}>
+          <Orb p={[0.19 * sign, 0.27, 0.08]} scale={[0.113, 0.133, 0.1]} color={color} />
+          <Orb p={[0.19 * sign, 0.3, 0.17]} scale={[0.044, 0.052, 0.026]} color="#503a48" />
+          <Orb p={[sign * 0.27, 0.035, 0.11]} scale={[0.15, 0.07, 0.14]} color={color} />
+        </group>
+      ))}
+    </group>
+  );
+}
+function Flower({ x, z, color }) {
+  return (
+    <group position={[x, 0.23, z]}>
+      {Array.from({ length: 5 }, (_, i) => (
+        <Orb
+          key={i}
+          p={[0.12 * Math.cos(i * 1.257), 0, 0.12 * Math.sin(i * 1.257)]}
+          scale={[0.12, 0.075, 0.12]}
+          color={color}
+        />
+      ))}
+      <Orb p={[0, 0.05, 0]} scale={[0.075, 0.06, 0.075]} color="#ffda83" />
+    </group>
+  );
+}
+function Scenery({ area, world, now, reduced, onGreet }) {
+  const { scene } = useGLTF('/game/' + area + (area === 'pond' ? '.glb?v=4' : '.glb?v=3'));
+  useEffect(() => {
+    scene.traverse((o) => {
+      if (o.isMesh) {
+        o.castShadow = true;
+        o.receiveShadow = true;
+      }
+    });
+  }, [scene]);
+  return (
+    <>
+      <primitive object={scene} />
+      {area === 'pond' ? (
+        <>
+          {world.crop !== 'empty' &&
+            [-2.95, -2.4, -1.85].map((x) => (
+              <group key={x} position={[x, 0.31, -2]}>
+                <Orb p={[-0.07, 0.12, 0]} scale={[0.16, 0.16, 0.08]} color="#589b74" />
+                <Orb p={[0.08, 0.14, 0]} scale={[0.13, 0.2, 0.08]} color="#84cb91" />
+                {isRipe(world, now) && (
+                  <group position={[0, 0.27, 0]}>
+                    <Flower x={0} z={0} color="#eab7ef" />
+                  </group>
+                )}
+              </group>
+            ))}
+          {world.bedsPlaced > 0 && (
+            <>
+              <Orb p={[2.3, 0.24, -0.56]} scale={[0.55, 0.11, 0.43]} color="#b0ce7f" />
+              <Frog
+                id="lily"
+                x={2.3}
+                z={-0.56}
+                invited={world.area === 'pond' && world.frogInvites?.includes('lily')}
+                {...{ reduced, onGreet }}
+              />
+            </>
+          )}
+          {displayed(world, 'frog') && (
+            <>
+              <Orb p={[3.14, 0.23, -1.36]} scale={[0.47, 0.09, 0.38]} color="#98c087" />
+              <Frog
+                id="lavender"
+                x={3.14}
+                z={-1.36}
+                color="#bd9fda"
+                invited={world.area === 'pond' && world.frogInvites?.includes('lavender')}
+                {...{ reduced, onGreet }}
+              />
+            </>
+          )}
+          {displayed(world, 'blossoms') &&
+            [1.1, 1.5, 1.85].map((x) => <Flower key={x} x={x} z={-1.24} color="#ffad9b" />)}
+        </>
+      ) : (
+        <>
+          <group position={[4, 0.59, 1.96]} rotation={[-0.16, 0, 0.04]}>
+            <mesh>
+              <boxGeometry args={[0.62, 0.4, 0.12]} />
+              <meshStandardMaterial color="#fff1d4" />
+            </mesh>
+            <Orb p={[0, 0, 0.085]} scale={[0.077, 0.077, 0.025]} color="#be6a78" />
+            <mesh position={[0, -0.3, -0.05]}>
+              <boxGeometry args={[0.1, 0.61, 0.12]} />
+              <meshStandardMaterial color="#b78068" />
+            </mesh>
+          </group>
+          {displayed(world, 'quilt') && <PeachQuilt />}
+          {world.hearthLit !== false && <HearthFire reduced={reduced} />}
+        </>
+      )}
+    </>
+  );
+}
+
+function GameStage({
+  world,
+  driver,
+  onWalk,
+  onSpot,
+  selected,
+  now,
+  reduced,
+  steer,
+  jump,
+  onGreet,
+}) {
+  const dragon = useGLTF('/game/dragon.glb?v=2');
+  const { model, mixer, actions, scale, base } = useMemo(() => {
+    const model = clone(dragon.scene);
+    model.traverse((o) => {
+      if (o.isMesh) {
+        o.castShadow = true;
+        o.material = o.material.clone();
+        o.material.metalness = 0;
+        o.material.roughness = 0.88;
+        o.material.emissiveIntensity = 0.1;
+      }
+    });
+    model.updateMatrixWorld(true);
+    const bounds = new Box3().setFromObject(model, true);
+    const scale = 1.55 / Math.max(0.00001, bounds.max.y - bounds.min.y);
+    const mixer = new AnimationMixer(model);
+    const actions = Object.fromEntries(dragon.animations.map((a) => [a.name, mixer.clipAction(a)]));
+    return { model, mixer, actions, scale, base: -bounds.min.y * scale };
+  }, [dragon]);
+  const { camera, size, gl } = useThree();
+  const handle = useRef(null),
+    actor = useRef(null),
+    motion = useRef(null),
+    currentClip = useRef(''),
+    lastSeq = useRef(world.revision);
+  const [area, setArea] = useState(world.area);
+  const [replayScenery, setReplayScenery] = useState(null);
+  const motionState = () => ({
+    x: world.pos[0],
+    z: world.pos[1],
+    area: world.area,
+    pose: world.pose,
+    queue: [],
+    trail: [],
+    pause: 0,
+    face: 0.25,
+  });
+  if (!motion.current) motion.current = motionState();
+  useEffect(() => {
+    const m = motion.current;
+    const incoming = world.events.filter(
+      (e) => e.seq > lastSeq.current && (!e.source || e.source !== driver.current.source),
+    );
+    if (incoming.length) {
+      if (incoming[0].seq > lastSeq.current + 1) {
+        const first = incoming[0];
+        m.queue = [];
+        m.trail = [];
+        m.x = first.from?.[0] ?? first.pos[0];
+        m.z = first.from?.[1] ?? first.pos[1];
+      }
+      m.queue.push(...incoming);
+    } else if (
+      world.revision !== lastSeq.current &&
+      (!world.events.length || (!m.queue.length && !m.trail.length))
+    ) {
+      Object.assign(m, motionState());
+      setReplayScenery(null);
+    }
+    lastSeq.current = world.revision;
+    // The save revision identifies a new batch of authoritative events.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [world.revision]);
+  useEffect(
+    () => () => {
+      mixer.stopAllAction();
+      currentClip.current = '';
+    },
+    [mixer],
+  );
+  useEffect(() => {
+    camera.zoom = Math.min(size.width / (size.width < 650 ? 8 : 14.5), size.height / 10.8);
+    camera.updateProjectionMatrix();
+  }, [camera, size]);
+  const targetCam = useMemo(() => new Vector3(), []);
+  const cameraReady = useRef(false);
+  useFrame((_, elapsed) => {
+    const dt = Math.min(elapsed, 0.09),
+      m = motion.current;
+    m.pause = Math.max(0, m.pause - dt);
+    if (!m.trail.length && !m.pause && m.queue.length) {
+      const ev = m.queue.shift();
+      setReplayScenery(m.queue.length ? ev.scenery : null);
+      if (m.area !== ev.area) {
+        m.area = ev.area;
+        m.x = ev.pos[0];
+        m.z = ev.pos[1];
+      }
+      if (ev.type === 'jump') {
+        m.jumpAge = 0;
+        m.pause = jumpDuration;
+      } else if (ev.type === 'walk' || ev.type === 'move') {
+        if (m.pose === 'sleep' && ev.path?.length) {
+          m.pose = 'wake';
+          m.pause = reduced ? 0 : 0.32;
+        }
+        m.trail = [...(ev.path || [])];
+        if (!m.trail.length) {
+          m.x = ev.pos[0];
+          m.z = ev.pos[1];
+          m.pose = 'idle';
+        }
+      } else {
+        m.x = ev.pos[0];
+        m.z = ev.pos[1];
+        m.pose = ev.pose;
+        m.pause = reduced ? 0 : 0.24;
+      }
+    }
+    if (m.trail.length && !m.pause) {
+      const [tx, tz] = m.trail[0],
+        dx = tx - m.x,
+        dz = tz - m.z,
+        dist = Math.hypot(dx, dz),
+        step = dt * (m.queue.length > 4 ? 8 : 4.8);
+      m.pose = 'walk';
+      if (dist > 0.01) m.face = Math.atan2(dx, dz);
+      if (dist <= step) {
+        m.x = tx;
+        m.z = tz;
+        m.trail.shift();
+        if (!m.trail.length) m.pose = 'idle';
+      } else {
+        m.x += (dx * step) / dist;
+        m.z += (dz * step) / dist;
+      }
+    }
+    if (!m.queue.length && !m.trail.length && !m.pause) m.pose = world.pose;
+    let height = 0;
+    if (m.jumpAge != null) {
+      m.jumpAge += dt;
+      const jump = sampleJump(m.jumpAge);
+      height = jump.height;
+      m.pose = jump.pose ?? world.pose;
+      if (!m.pause) m.jumpAge = null;
+    }
+    const local = driver.current;
+    if (local.active && local.area === world.area) {
+      m.x = local.pos[0];
+      m.z = local.pos[1];
+      m.face = local.face;
+      m.pose = local.pose;
+      m.area = local.area;
+      height = local.height;
+      m.trail = [];
+      m.queue = [];
+    }
+    if (m.area !== area) {
+      setArea(m.area);
+      cameraReady.current = false;
+    }
+    if (actor.current) {
+      const floor = supportHeight(m.area, [m.x, m.z]);
+      const asleep = m.pose === 'sleep';
+      const curlTarget = asleep ? 1 : 0;
+      m.curl =
+        (m.curl ?? curlTarget) + (curlTarget - (m.curl ?? curlTarget)) * Math.min(1, dt * 12);
+      m.yaw ??= m.face;
+      const turn = Math.atan2(Math.sin(m.face - m.yaw), Math.cos(m.face - m.yaw));
+      m.yaw += turn * (reduced ? 1 : 1 - Math.exp(-dt * 18));
+      m.ground =
+        height > 0
+          ? floor
+          : (m.ground ?? floor) + (floor - (m.ground ?? floor)) * Math.min(1, dt * 14);
+      actor.current.position.set(m.x, height + m.ground + base * (asleep ? 0.76 : 1), m.z);
+      handle.current?.position.set(m.x, height + m.ground + (asleep ? 0.5 : 0.78), m.z);
+      actor.current.rotation.set(-0.4 * m.curl, m.yaw, -1.05 * m.curl);
+      actor.current.scale.set(scale * (1 + 0.03 * m.curl), scale * (1 - 0.32 * m.curl), scale);
+    }
+    const clip = m.pose;
+    if (clip === 'walk' && actions.walk)
+      actions.walk.setEffectiveTimeScale((local.active ? local.speed || 3.35 : 4.8) / 1.28);
+    if (clip !== currentClip.current) {
+      const prev = actions[currentClip.current];
+      prev?.fadeOut(0.1);
+      const next = actions[clip];
+      if (next) {
+        if (['wake', 'nuzzle', 'takeoff', 'land'].includes(clip)) {
+          next.setLoop(LoopOnce, 1);
+          next.clampWhenFinished = true;
+        }
+        next.reset().fadeIn(0.12).play();
+      }
+      currentClip.current = clip;
+      gl.domElement.dataset.pose = clip;
+    }
+    mixer.update(reduced && ['idle', 'sleep'].includes(clip) ? 0 : dt);
+    const narrow = size.width < 650;
+    const cx = m.x * (narrow ? 0.81 : 0.26),
+      cz = m.z * (narrow ? 0.55 : 0.28);
+    targetCam.set(cx + 0.45, 10 + cz * 0.04, cz + 9.8);
+    camera.position.lerp(targetCam, cameraReady.current && !reduced ? 1 - Math.exp(-dt * 6) : 1);
+    camera.lookAt(camera.position.x - 0.45, narrow ? 0.45 : 1.25, camera.position.z - 9.8);
+    cameraReady.current = true;
+  });
+  return (
+    <>
+      <hemisphereLight args={['#fff3d8', '#d0abad', 1.55]} />
+      <directionalLight
+        position={[-4, 8, 4]}
+        intensity={2.0}
+        color="#ffefd8"
+        castShadow
+        shadow-mapSize={[2048, 2048]}
+        shadow-camera-near={0.5}
+        shadow-camera-far={28}
+        shadow-camera-left={-9}
+        shadow-camera-right={9}
+        shadow-camera-top={8}
+        shadow-camera-bottom={-8}
+        shadow-normalBias={0.025}
+        shadow-bias={-0.0004}
+      />
+      <Scenery
+        area={area}
+        world={replayScenery ? { ...world, ...replayScenery } : world}
+        now={now}
+        reduced={reduced}
+        onGreet={onGreet}
+      />
+      <group ref={handle}>
+        <Html center zIndexRange={[4, 4]}>
+          <DragonHandle steer={steer} jump={jump} />
+        </Html>
+      </group>
+      <group ref={actor}>
+        <primitive object={model} />
+      </group>
+      {world.showGrid && (
+        <gridHelper args={[10, 20, '#7c5470', '#987589']} position={[0, 0.36, 0]} />
+      )}
+      <mesh
+        rotation={[-Math.PI / 2, 0, 0]}
+        position={[0, 0.02, 0]}
+        onClick={(e) => {
+          e.stopPropagation();
+          if (e.delta <= 8) onWalk([e.point.x, e.point.z]);
+        }}
+      >
+        <planeGeometry args={[11, 8]} />
+        <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+      </mesh>
+      {Object.entries(spots[area]).map(([id, [x, z]]) => {
+        const gate = area === 'pond' && pondGates[id];
+        const pin = gate
+          ? [gate.anchor[0], 1.24, gate.anchor[1]]
+          : [x, near(world.pos, [x, z]) ? (id === 'quilt' ? 2.35 : 2.05) : 0.85, z];
+        const Icon = icons[id] || Flower2;
+        return (
+          <Html key={area + id} position={pin} center zIndexRange={[3, 2]}>
+            <button
+              className={
+                (gate ? 'gateSign ' : 'placePin ') +
+                (selected === id ? 'chosen ' : '') +
+                (id === 'mail' && world.latestAward?.id !== world.seenAward && world.latestAward
+                  ? 'hasLetter'
+                  : '')
+              }
+              title={labels[id]}
+              aria-label={'walk to ' + labels[id]}
+              onClick={() => onSpot(id)}
+            >
+              {gate ? 'coming soon' : <Icon size={15} />}
+            </button>
+          </Html>
+        );
+      })}
+    </>
+  );
+}
+export default function WorldScene(props) {
+  return (
+    <Canvas
+      shadows
+      orthographic
+      camera={{ position: [0, 10, 10], near: 1, far: 32, zoom: 75 }}
+      dpr={[1, 1.6]}
+      gl={{ alpha: true, antialias: true }}
+      fallback={<p>use the places menu to explore</p>}
+    >
+      <Suspense fallback={null}>
+        <GameStage {...props} />
+      </Suspense>
+    </Canvas>
+  );
+}
