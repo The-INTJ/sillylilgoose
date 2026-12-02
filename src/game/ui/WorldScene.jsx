@@ -164,8 +164,12 @@ function GameStage({ world, onWalk, onSpot, selected, now, reduced }) {
         m.z = first.from?.[1] ?? first.pos[1];
       }
       m.queue.push(...incoming);
-    } else if (world.revision !== lastSeq.current && !m.queue.length && !m.trail.length) {
+    } else if (
+      world.revision !== lastSeq.current &&
+      (!world.events.length || (!m.queue.length && !m.trail.length))
+    ) {
       Object.assign(m, motionState());
+      setReplayScenery(null);
     }
     lastSeq.current = world.revision;
     // The save revision identifies a new batch of authoritative events.
@@ -232,6 +236,7 @@ function GameStage({ world, onWalk, onSpot, selected, now, reduced }) {
         m.z += (dz * step) / dist;
       }
     }
+    if (!m.queue.length && !m.trail.length && !m.pause) m.pose = world.pose;
     if (m.area !== area) setArea(m.area);
     if (actor.current) {
       const inBed = m.area === 'cottage' && Math.abs(m.x + 3.35) < 0.9 && Math.abs(m.z + 0.5) < 1.1;

@@ -324,16 +324,41 @@ export function applyAction(world, cmd, now = Date.now()) {
   ].slice(-48);
   return { world: s, message };
 }
-export const presets = ['fresh cottage', 'nearly affordable', 'pond ready'];
+export const presets = [
+  'fresh cottage',
+  'nearly affordable',
+  'garden planted',
+  'ready to harvest',
+  'at the workbench',
+  'pond ready',
+  'frog at home',
+];
 export function preset(name) {
   requireThat(presets.includes(name), 'unknown preset');
   const s = freshWorld();
-  if (name === presets[1]) s.balance = 4;
-  if (name === presets[2]) {
+  if (name === 'nearly affordable') s.balance = catalog[0].price - 1;
+  if (name === 'garden planted' || name === 'ready to harvest') {
     s.area = 'pond';
-    s.pos = [2.5, 0.5];
+    s.pos = [...spots.pond.garden];
     s.pose = 'idle';
-    s.inventory.beds = 1;
+    s.crop = name === 'garden planted' ? 'planted' : 'watered';
+    s.inventory.seeds = 0;
+  }
+  if (name === 'at the workbench') {
+    s.pos = [...spots.cottage.bench];
+    s.pose = 'idle';
+    s.inventory.moonbells = 1;
+    s.inventory.reeds = 1;
+  }
+  if (name === 'pond ready' || name === 'frog at home') {
+    s.area = 'pond';
+    s.pos = [...spots.pond.water];
+    s.pose = 'idle';
+    if (name === 'frog at home') {
+      s.level = 2;
+      s.bedsPlaced = 1;
+      s.pets = 1;
+    } else s.inventory.beds = 1;
   }
   return s;
 }
