@@ -1,0 +1,723 @@
+'use client';
+import dynamic from 'next/dynamic';
+import { Component, useCallback, useEffect, useRef, useState } from 'react';
+import {
+  browserLocalPersistence,
+  onAuthStateChanged,
+  setPersistence,
+  signInWithEmailAndPassword,
+  signOut,
+} from 'firebase/auth';
+import { auth } from '@lib/firebase';
+import {
+  BookOpen,
+  ChevronRight,
+  CircleHelp,
+  Coins,
+  Compass,
+  Flower2,
+  Leaf,
+  Mail,
+  MapPin,
+  MoonStar,
+  PackageOpen,
+  Settings2,
+  ShoppingBasket,
+  Sprout,
+  Wrench,
+  X,
+} from 'lucide-react';
+import { catalog, roadmap, spots, labels, near, objective, verb, walkable } from '../world.mjs';
+import Workbench from './Workbench';
+import './game.css';
+const WorldScene = dynamic(() => import('./WorldScene'), {
+  ssr: false,
+  loading: () => <div className="sceneLoading">opening the cottage…</div>,
+});
+const locationName = { cottage: 'hearthside cottage', pond: 'little lantern pond' };
+const tabs = {
+  journal: 'field journal',
+  pockets: 'my pockets',
+  shop: 'pond provisions',
+  places: 'nearby places',
+  settings: 'settings',
+  mail: 'letters',
+  dev: 'testing workbench',
+};
+class SceneBoundary extends Component {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  render() {
+    return this.state.failed ? (
+      <div className="sceneLoading">use nearby places to explore the world</div>
+    ) : (
+      this.props.children
+    );
+  }
+}
+async function api(path, body) {
+  const token = auth.currentUser ? await auth.currentUser.getIdToken() : null;
+  const response = await fetch('/api/v1/' + path, {
+    method: body === undefined ? 'GET' : 'POST',
+    cache: 'no-store',
+    headers: {
+      ...(token ? { Authorization: 'Bearer ' + token } : {}),
+      ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  const data = await response.json();
+  if (!response.ok) {
+    const e = new Error(data.error || 'could not open the world');
+    e.status = response.status;
+    e.data = data;
+    throw e;
+  }
+  return data;
+}
+function Letters({ latest, onShop, player }) {
+  const [items, setItems] = useState(latest ? [latest] : []),
+    [more, setMore] = useState(false),
+    [error, setError] = useState('');
+  useEffect(() => {
+    let mounted = true;
+    if (player)
+      api('earnings')
+        .then((r) => {
+          if (mounted) {
+            setItems(r.items);
+            setMore(r.hasMore);
+          }
+        })
+        .catch((e) => {
+          if (mounted) setError(e.message);
+        });
+    return () => {
+      mounted = false;
+    };
+  }, [player]);
+  async function older() {
+    try {
+      const r = await api('earnings?before=' + items.at(-1).number);
+      setItems([...items, ...r.items]);
+      setMore(r.hasMore);
+    } catch (e) {
+      setError(e.message);
+    }
+  }
+  return (
+    <>
+      {items.map((receipt) => (
+        <article key={receipt.id} className="letter">
+          <Mail size={18} />
+          <h3>{receipt.label || 'a task well done'}</h3>
+          <p>
+            +{receipt.points} points · {new Date(receipt.at).toLocaleDateString()}
+          </p>
+          {receipt.newlyAffordable.length > 0 && (
+            <p>
+              within reach:{' '}
+              {receipt.newlyAffordable
+                .map((id) => catalog.find((i) => i.id === id)?.name)
+                .join(', ')}
+            </p>
+          )}
+        </article>
+      ))}
+      {!items.length && <p>the next time a task earns points, a letter will be here.</p>}
+      {more && <button onClick={older}>older letters</button>}
+      {error && <p role="alert">{error}</p>}
+      <button onClick={onShop}>visit pond provisions</button>
+    </>
+  );
+}
+function Login({ preview, onEnter, error, setError }) {
+  const [dev, setDev] = useState(false),
+    [email, setEmail] = useState(''),
+    [password, setPassword] = useState(''),
+    [busy, setBusy] = useState(false);
+  const submit = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      if (preview) {
+        await api('preview', { role: dev ? 'tester' : 'player', password });
+        await onEnter();
+      } else {
+        await setPersistence(auth, browserLocalPersistence);
+        await signInWithEmailAndPassword(
+          auth,
+          dev ? email : process.env.NEXT_PUBLIC_GOOSE_PLAYER_EMAIL || 'adeline@email.com',
+          password,
+        );
+      }
+    } catch (err) {
+      setError(err.code?.startsWith('auth/') ? 'check your email and password' : err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <main className="goose loginScene">
+      <div
+        className="loginArt"
+        role="img"
+        aria-label="mint dragon asleep on a berry quilt beside a pond window"
+      />
+      <form className="loginCard" onSubmit={submit}>
+        <div className="imprint">
+          <Leaf size={16} /> silly lil goose
+        </div>
+        <h1>
+          little lantern
+          <br />
+          pond
+        </h1>
+        <p>{dev ? 'open your testing cottage' : 'your dragon is home.'}</p>
+        {dev && !preview && (
+          <label>
+            email
+            <input
+              type="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              autoComplete="username"
+            />
+          </label>
+        )}
+        {(!preview || dev) && (
+          <label>
+            password
+            <input
+              type="password"
+              autoComplete="current-password"
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+          </label>
+        )}
+        <button className="primary" disabled={busy}>
+          {busy ? 'opening…' : dev ? 'enter sandbox' : 'come inside'} <ChevronRight size={16} />
+        </button>
+        <button
+          type="button"
+          className="quiet"
+          onClick={() => {
+            setDev((v) => !v);
+            setError('');
+          }}
+        >
+          {dev ? 'player login' : 'developer login'}
+        </button>
+        {error && <p role="alert">{error}</p>}
+      </form>
+    </main>
+  );
+}
+
+export default function Game() {
+  const [world, setWorld] = useState(null),
+    [role, setRole] = useState(null),
+    [preview, setPreview] = useState(false),
+    [ready, setReady] = useState(false);
+  const [error, setError] = useState(''),
+    [speech, setSpeech] = useState(''),
+    [panel, setPanel] = useState(''),
+    [selected, setSelected] = useState(null),
+    [now, setNow] = useState(Date.now);
+  const [reduced, setReduced] = useState(false),
+    [busy, setBusy] = useState(false);
+  const lock = useRef(false),
+    current = useRef(null),
+    generation = useRef(0),
+    drawerRef = useRef(null),
+    lastFocus = useRef(null);
+  const update = useCallback((w) => {
+    if (!current.current || w.revision >= current.current.revision) {
+      current.current = w;
+      setWorld(w);
+    }
+  }, []);
+  const enter = useCallback(async () => {
+    const serial = ++generation.current;
+    current.current = null;
+    setWorld(null);
+    setPanel('');
+    setError('');
+    try {
+      const data = await api('world');
+      if (serial !== generation.current) return;
+      if (data.role === 'player' && data.world.legacy?.stage !== 'hatched') {
+        let local = null;
+        try {
+          local = JSON.parse(localStorage.getItem('pet-state:current') || 'null');
+        } catch {}
+        try {
+          const migration = await api('migration', { local });
+          if (migration.imported) data.world = (await api('world')).world;
+        } catch {
+          setError('pet history is waiting to sync. reopen settings to retry.');
+        }
+      }
+      if (data.role === 'player' && !sessionStorage.getItem('goose-awake')) {
+        if (data.world.area !== 'cottage' || data.world.pose !== 'sleep') {
+          try {
+            data.world = (await api('play', { type: 'home', revision: data.world.revision })).world;
+          } catch (e) {
+            if (e.status !== 409) throw e;
+            data.world = (await api('world')).world;
+          }
+        }
+        sessionStorage.setItem('goose-awake', '1');
+      }
+      if (serial === generation.current) {
+        setRole(data.role);
+        update(data.world);
+      }
+    } catch (err) {
+      if (err.status !== 401 && serial === generation.current) setError(err.message);
+    } finally {
+      if (serial === generation.current) setReady(true);
+    }
+  }, [update]);
+  useEffect(() => {
+    let disposed = false,
+      unsubscribe;
+    api('help')
+      .then(async (data) => {
+        if (disposed) return;
+        setPreview(data.preview);
+        if (data.preview) {
+          await enter();
+          return;
+        }
+        unsubscribe = onAuthStateChanged(auth, () => {
+          if (!disposed) enter();
+        });
+      })
+      .catch((e) => {
+        if (!disposed) {
+          setReady(true);
+          setError(e.message);
+        }
+      });
+    return () => {
+      disposed = true;
+      unsubscribe?.();
+    };
+  }, [enter]);
+  useEffect(() => {
+    const media = matchMedia('(prefers-reduced-motion: reduce)');
+    const change = () => setReduced(media.matches);
+    change();
+    media.addEventListener('change', change);
+    return () => media.removeEventListener('change', change);
+  }, []);
+  const active = Boolean(world);
+  useEffect(() => {
+    if (!active) return;
+    let cancelled = false;
+    const poll = async () => {
+      if (lock.current || document.hidden) return;
+      const serial = generation.current;
+      try {
+        const d = await api('world');
+        if (!cancelled && serial === generation.current && !lock.current) update(d.world);
+      } catch (e) {
+        if (!cancelled) {
+          if (e.status === 401 || e.status === 403) enter();
+          else setError(e.message);
+        }
+      }
+    };
+    const timer = setInterval(poll, role === 'tester' ? 900 : 3500),
+      clock = setInterval(() => setNow(Date.now()), 1000);
+    window.addEventListener('focus', poll);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+      clearInterval(clock);
+      window.removeEventListener('focus', poll);
+    };
+  }, [active, role, update, enter]);
+  useEffect(() => {
+    if (!speech) return;
+    const timer = setTimeout(() => setSpeech(''), 3300);
+    return () => clearTimeout(timer);
+  }, [speech]);
+  useEffect(() => {
+    if (!panel) return;
+    lastFocus.current = document.activeElement;
+    drawerRef.current?.focus();
+    return () => lastFocus.current?.focus?.();
+  }, [panel]);
+  const act = useCallback(
+    async (cmd) => {
+      if (lock.current || !current.current) return;
+      lock.current = true;
+      setBusy(true);
+      setError('');
+      try {
+        const r = await api('play', { ...cmd, revision: current.current.revision });
+        update(r.world);
+        if (cmd.type !== 'walk') setSpeech(r.message);
+        if (cmd.target === 'door' && cmd.type === 'interact') setSelected(null);
+        if (cmd.target === 'mail' && cmd.type === 'interact') setPanel('mail');
+      } catch (e) {
+        setError(e.message);
+        if (e.status === 409) {
+          try {
+            update((await api('world')).world);
+          } catch {}
+        }
+      } finally {
+        lock.current = false;
+        setBusy(false);
+      }
+    },
+    [update],
+  );
+  const walk = useCallback(
+    (pos) => {
+      setSelected(null);
+      if (
+        current.current &&
+        (!current.current.collisions || walkable(current.current.area, ...pos))
+      )
+        act({ type: 'walk', pos });
+    },
+    [act],
+  );
+  const choose = useCallback(
+    (target) => {
+      setSelected(target);
+      setPanel('');
+      act({ type: 'walk', target });
+    },
+    [act],
+  );
+  const closest =
+    world &&
+    Object.entries(spots[world.area])
+      .filter(([, p]) => near(world.pos, p))
+      .sort(
+        (a, b) =>
+          Math.hypot(a[1][0] - world.pos[0], a[1][1] - world.pos[1]) -
+          Math.hypot(b[1][0] - world.pos[0], b[1][1] - world.pos[1]),
+      )[0]?.[0];
+  const target =
+    world && selected && spots[world.area][selected] && near(world.pos, spots[world.area][selected])
+      ? selected
+      : closest;
+  useEffect(() => {
+    const offsets = {
+      ArrowUp: [0, -0.5],
+      w: [0, -0.5],
+      ArrowDown: [0, 0.5],
+      s: [0, 0.5],
+      ArrowLeft: [-0.5, 0],
+      a: [-0.5, 0],
+      ArrowRight: [0.5, 0],
+      d: [0.5, 0],
+    };
+    let nextMove = 0;
+    const key = (e) => {
+      if (e.key === 'Escape') {
+        setPanel('');
+        return;
+      }
+      if (
+        !current.current ||
+        panel ||
+        e.ctrlKey ||
+        e.metaKey ||
+        e.altKey ||
+        ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)
+      )
+        return;
+      const offset = offsets[e.key];
+      if (offset) {
+        e.preventDefault();
+        if (Date.now() < nextMove) return;
+        nextMove = Date.now() + 115;
+        walk(current.current.pos.map((v, i) => v + offset[i]));
+      } else if (e.key.toLowerCase() === 'e' && target) {
+        e.preventDefault();
+        act({ type: 'interact', target });
+      } else if (e.key.toLowerCase() === 'j') setPanel('journal');
+    };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, [walk, act, panel, target]);
+  const run = async (steps) => {
+    const r = await api('dev', { steps });
+    update(r.world);
+    return r;
+  };
+  const logout = async () => {
+    try {
+      sessionStorage.removeItem('goose-awake');
+      if (preview) await api('preview', { logout: true });
+      else await signOut(auth);
+      await enter();
+    } catch (e) {
+      setError(e.message);
+    }
+  };
+  if (!ready)
+    return (
+      <main className="goose loadingPage">
+        <Leaf /> opening the cottage…
+      </main>
+    );
+  if (!world) return <Login {...{ preview, error, setError }} onEnter={enter} />;
+  const unread = Boolean(world.latestAward && world.latestAward.id !== world.seenAward);
+  const title = locationName[world.area];
+  return (
+    <main className={'goose game ' + world.area}>
+      <div className="canvasWrap">
+        <SceneBoundary>
+          <WorldScene
+            world={world}
+            selected={selected}
+            onSpot={choose}
+            onWalk={walk}
+            now={now}
+            reduced={reduced}
+          />
+        </SceneBoundary>
+      </div>
+      <header className="gameHeader">
+        <div className="brand">
+          <span className="brandMark">
+            <Leaf size={21} />
+          </span>
+          <span>little lantern pond</span>
+        </div>
+        <div className="headerTools">
+          <button
+            className="wallet"
+            aria-label={'pond provisions, ' + world.balance + ' points'}
+            onClick={() => setPanel('shop')}
+          >
+            <Coins size={17} />
+            {world.balance}
+          </button>
+          <button aria-label="settings" title="settings" onClick={() => setPanel('settings')}>
+            <Settings2 size={18} />
+          </button>
+          {role === 'tester' && (
+            <button
+              aria-label="testing workbench"
+              title="testing workbench"
+              onClick={() => setPanel('dev')}
+            >
+              <Wrench size={18} />
+            </button>
+          )}
+        </div>
+      </header>
+      <div className="placeHeading">
+        <div className="imprint">
+          <span className="rule" />
+          {world.area === 'cottage' ? 'at home' : 'in the garden'}
+        </div>
+        <h1>{title}</h1>
+        <div className="dragonName">
+          <span className="levelDot" />
+          {world.petName} <span>·</span> lv. {world.level}
+        </div>
+      </div>
+      {unread && world.area === 'cottage' && (
+        <button className="mailNotice" onClick={() => choose('mail')}>
+          <Mail size={17} /> a letter by the door
+        </button>
+      )}
+      <div className="statusArea" aria-live="polite">
+        {error ? (
+          <button className="speech" onClick={() => setError('')}>
+            {error} <X size={14} />
+          </button>
+        ) : speech ? (
+          <p className="speech">{speech}</p>
+        ) : null}
+      </div>
+      <footer className="playFooter">
+        <button className="questCard" onClick={() => setPanel('journal')}>
+          <span className="questIcon">
+            <Sprout size={21} />
+          </span>
+          <span>
+            <small>field journal</small>
+            <strong>{world.level >= 2 ? 'a frog at home' : 'the first lily'}</strong>
+          </span>
+          <ChevronRight size={15} />
+        </button>
+        <div className="actionBar">
+          {target && (
+            <button
+              disabled={busy}
+              className="primary interact"
+              onClick={() => act({ type: 'interact', target })}
+            >
+              {verb(world, target, now)} <kbd>E</kbd>
+            </button>
+          )}
+          <div className="toolShelf">
+            {[
+              [Compass, 'places', 'places'],
+              [PackageOpen, 'pockets', 'pockets'],
+              [BookOpen, 'journal', 'journal'],
+            ].map(([Icon, id, name]) => (
+              <button key={id} onClick={() => setPanel(id)} aria-label={name}>
+                <Icon size={19} />
+                <span>{name}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      </footer>
+      {panel && (
+        <div className="backdrop" onClick={() => setPanel('')}>
+          <section
+            ref={drawerRef}
+            tabIndex={-1}
+            className="drawer"
+            role="dialog"
+            aria-modal="true"
+            aria-label={tabs[panel]}
+            onClick={(e) => e.stopPropagation()}
+            onKeyDown={(e) => {
+              if (e.key !== 'Tab') return;
+              const items = [
+                ...e.currentTarget.querySelectorAll(
+                  'button:not(:disabled), input, select, textarea, summary',
+                ),
+              ];
+              if (!items.length) return;
+              if (
+                e.shiftKey &&
+                (document.activeElement === items[0] || document.activeElement === e.currentTarget)
+              ) {
+                e.preventDefault();
+                items.at(-1).focus();
+              } else if (!e.shiftKey && document.activeElement === items.at(-1)) {
+                e.preventDefault();
+                items[0].focus();
+              }
+            }}
+          >
+            <header>
+              <h2>{tabs[panel]}</h2>
+              <button aria-label="close panel" onClick={() => setPanel('')}>
+                <X size={20} />
+              </button>
+            </header>
+            {panel === 'journal' && (
+              <>
+                <div
+                  className="journalArt"
+                  role="img"
+                  aria-label="the dragon resting in its cottage"
+                />
+                <h3>the first lily</h3>
+                <p>{objective(world, now)}</p>
+                <ol className="milestones">
+                  {roadmap.map((r) => (
+                    <li key={r.level}>
+                      <small>
+                        {r.status} · level {r.level}
+                      </small>
+                      <strong>{r.name}</strong>
+                      <p>
+                        {r.goal}. {r.reward}.
+                      </p>
+                    </li>
+                  ))}
+                </ol>
+              </>
+            )}
+            {panel === 'places' && (
+              <>
+                <p>choose a place to walk there, then use its action.</p>
+                {Object.keys(spots[world.area]).map((id) => (
+                  <button className="row" key={id} onClick={() => choose(id)}>
+                    <MapPin size={17} />
+                    <strong>{labels[id]}</strong>
+                    <ChevronRight size={16} />
+                  </button>
+                ))}
+              </>
+            )}
+            {panel === 'pockets' && (
+              <>
+                {Object.entries(world.inventory).map(([id, n]) => (
+                  <div className="row" key={id}>
+                    <Sprout size={17} />
+                    <strong>{id === 'beds' ? 'woven lily beds' : id}</strong>
+                    <b>{n}</b>
+                  </div>
+                ))}
+                <button className="primary" onClick={() => setPanel('shop')}>
+                  <ShoppingBasket size={16} /> pond provisions
+                </button>
+              </>
+            )}
+            {panel === 'shop' && (
+              <>
+                <p>
+                  <Coins size={16} /> {world.balance} task points
+                </p>
+                {catalog.map((i) => (
+                  <div className="shopItem" key={i.id}>
+                    <Flower2 />
+                    <div>
+                      <strong>{i.name}</strong>
+                      <p>{i.description}</p>
+                    </div>
+                    <button
+                      disabled={busy || world.owned.includes(i.id) || world.balance < i.price}
+                      onClick={() => act({ type: 'buy', item: i.id })}
+                    >
+                      {world.owned.includes(i.id) ? 'owned' : i.price + ' pts'}
+                    </button>
+                  </div>
+                ))}
+              </>
+            )}
+            {panel === 'mail' && (
+              <Letters
+                player={role === 'player'}
+                latest={world.latestAward}
+                onShop={() => setPanel('shop')}
+              />
+            )}
+            {panel === 'settings' && (
+              <>
+                <p>
+                  <CircleHelp size={17} /> tap the floor or use WASD / arrow keys to walk. choose a
+                  map pin to approach it, then press E or tap the action.
+                </p>
+                <p>
+                  <MoonStar size={17} /> motion follows your device preference.
+                </p>
+                <button className="row" onClick={enter}>
+                  reload save & pet history
+                </button>
+                <button className="row" onClick={logout}>
+                  sign out / switch login
+                </button>
+              </>
+            )}
+            {panel === 'dev' && role === 'tester' && <Workbench world={world} run={run} />}
+          </section>
+        </div>
+      )}
+    </main>
+  );
+}

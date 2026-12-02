@@ -1,0 +1,546 @@
+@import '@fontsource/nunito/latin-600.css';
+@import '@fontsource/nunito/latin-800.css';
+@import '@fontsource/dm-serif-text/latin-400.css';
+
+.goose {
+  --ink: #4e3942;
+  --plum: #704456;
+  --paper: #fff5df;
+  --mint: #a2ebc2;
+  --coral: #f39498;
+  --line: #dfc5a6;
+  --shade: #926c5130;
+  color: var(--ink);
+  font:
+    600 15px/1.45 Nunito,
+    system-ui,
+    sans-serif;
+}
+.goose * {
+  box-sizing: border-box;
+}
+.goose button,
+.goose input,
+.goose select,
+.goose textarea {
+  font: inherit;
+  color: inherit;
+}
+.goose button {
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  padding: 0.6rem 0.85rem;
+  font-weight: 800;
+}
+.goose button:hover:not(:disabled) {
+  background: #fffaf1;
+  border-color: #ad8390;
+}
+.goose button:focus-visible,
+.goose input:focus-visible,
+.goose select:focus-visible,
+.goose summary:focus-visible {
+  outline: 3px solid #916080;
+  outline-offset: 3px;
+}
+.goose button:disabled {
+  opacity: 0.53;
+  cursor: default;
+}
+.goose h1,
+.goose h2,
+.goose h3 {
+  font-family: 'DM Serif Text', Georgia, serif;
+  font-weight: 400;
+  line-height: 1.04;
+  margin: 0;
+}
+.goose p {
+  line-height: 1.55;
+}
+.goose .primary {
+  background: var(--plum);
+  color: #fff6e7;
+  border-color: #684052;
+  box-shadow: 0 3px 0 #51334433;
+}
+.goose .primary:hover:not(:disabled) {
+  background: #805366;
+  color: white;
+}
+.goose .imprint,
+.goose small {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.goose .imprint {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: #795b58;
+}
+.game {
+  position: relative;
+  height: 100svh;
+  min-height: 360px;
+  isolation: isolate;
+  overflow: hidden;
+  background: radial-gradient(ellipse at 53% 40%, #fff1d7 0%, #f3dbbc 54%, #d2b59f 100%);
+}
+.game.pond {
+  background: radial-gradient(ellipse at 52% 38%, #fff3cd 0%, #d8e5bd 55%, #abcbb3 100%);
+}
+.canvasWrap {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+}
+.canvasWrap:before {
+  content: '';
+  position: absolute;
+  width: min(75vw, 1000px);
+  height: 17%;
+  background: #98736d40;
+  filter: blur(32px);
+  border-radius: 50%;
+  top: 62%;
+  left: 50%;
+  transform: translateX(-50%);
+}
+.gameHeader,
+.playFooter,
+.placeHeading,
+.mailNotice,
+.statusArea {
+  position: absolute;
+  z-index: 5;
+}
+.gameHeader {
+  top: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: clamp(0.8rem, 2vw, 1.6rem) clamp(1rem, 3.1vw, 3.3rem);
+}
+.brand,
+.headerTools,
+.dragonName,
+.gameHeader button,
+.toolShelf,
+.questCard,
+.actionBar,
+.placeHeading .rule,
+.drawer header,
+.drawer .row,
+.shopItem,
+.statusArea .speech {
+  display: flex;
+  align-items: center;
+}
+.brand {
+  gap: 0.65rem;
+  font-family: 'DM Serif Text', Georgia, serif;
+  font-size: clamp(17px, 2vw, 24px);
+}
+.brandMark,
+.questIcon {
+  display: grid;
+  place-items: center;
+  border-radius: 14px;
+  background: #729d78;
+  color: #fff5da;
+  width: 38px;
+  height: 38px;
+}
+.brandMark {
+  transform: rotate(-6deg);
+  border: 2px solid #eff0c9;
+  box-shadow: 0 2px 3px var(--shade);
+}
+.headerTools {
+  gap: 0.45rem;
+}
+.headerTools button {
+  min-height: 41px;
+  background: #fff4dcdd;
+}
+.wallet svg {
+  color: #ad7631;
+}
+.placeHeading {
+  left: clamp(1rem, 3.1vw, 3.3rem);
+  top: clamp(4.2rem, 10vh, 6.8rem);
+  pointer-events: none;
+}
+.placeHeading h1 {
+  font-size: clamp(29px, 4vw, 62px);
+  letter-spacing: -0.045em;
+  margin: 5px 0;
+}
+.placeHeading .rule {
+  width: 24px;
+  height: 2px;
+  background: #946e64;
+}
+.dragonName {
+  gap: 0.4rem;
+  font-size: 13px;
+}
+.levelDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #639574;
+}
+.game .mailNotice {
+  right: 3vw;
+  top: 76px;
+  font-size: 12px;
+}
+.goose .placePin {
+  padding: 5px;
+  width: 30px;
+  height: 30px;
+  border-radius: 50% 50% 50% 6px;
+  box-shadow: 0 2px 4px #60405230;
+  background: #fff5dfeb;
+  color: #76545e;
+}
+.goose .placePin.chosen {
+  background: #724a5c;
+  color: white;
+}
+.playFooter {
+  bottom: max(1.3rem, env(safe-area-inset-bottom));
+  left: 3vw;
+  right: 3vw;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  pointer-events: none;
+}
+.playFooter > * {
+  pointer-events: auto;
+}
+.goose .questCard {
+  gap: 12px;
+  padding: 10px 14px;
+  text-align: left;
+  background: #fff3dfea;
+  box-shadow: 0 4px 14px var(--shade);
+}
+.questCard small,
+.questCard strong {
+  display: block;
+}
+.questCard small {
+  font-size: 9px;
+  color: #8b665f;
+}
+.questCard strong {
+  font:
+    400 20px 'DM Serif Text',
+    Georgia,
+    serif;
+}
+.questIcon {
+  background: #eed9aa;
+  color: #7c7452;
+}
+.actionBar {
+  gap: 10px;
+}
+.toolShelf {
+  border: 1px solid var(--line);
+  background: var(--paper);
+  border-radius: 18px;
+  padding: 4px;
+  box-shadow: 0 3px 8px var(--shade);
+}
+.goose .toolShelf button {
+  flex-direction: column;
+  gap: 2px;
+  background: none;
+  border: 0;
+  padding: 5px 11px;
+  font-size: 10px;
+}
+.goose .interact {
+  min-height: 45px;
+}
+.goose kbd {
+  font: 800 10px Nunito;
+  border: 1px solid #ffffff66;
+  border-radius: 4px;
+  padding: 1px 4px;
+}
+.statusArea {
+  bottom: 90px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 90%;
+  width: max-content;
+}
+.statusArea .speech {
+  padding: 8px 16px;
+  border: 1px solid var(--line);
+  border-radius: 17px;
+  background: var(--paper);
+  margin: 0;
+  text-align: center;
+  box-shadow: 0 2px 6px var(--shade);
+}
+.sceneLoading,
+.loadingPage {
+  display: grid;
+  place-content: center;
+  align-items: center;
+  height: 100svh;
+  text-align: center;
+}
+.loadingPage {
+  background: #f8e5c8;
+}
+.backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 12;
+  background: #42323a4a;
+  display: flex;
+  justify-content: flex-end;
+  padding: 12px;
+}
+.drawer {
+  align-self: stretch;
+  width: min(420px, 100%);
+  background: var(--paper);
+  border: 1px solid #dec7a9;
+  border-radius: 23px;
+  box-shadow: 0 9px 44px #52363d44;
+  padding: 22px;
+  overflow: auto;
+  outline: none;
+}
+.drawer header {
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+.drawer h2 {
+  font-size: 32px;
+}
+.drawer h3 {
+  font-size: 24px;
+  margin-top: 15px;
+}
+.drawer header button {
+  padding: 7px;
+  border-radius: 50%;
+}
+.journalArt {
+  height: 162px;
+  border-radius: 13px;
+  background: url('/game/journal.webp') center 61% / cover;
+}
+.milestones {
+  padding-left: 20px;
+}
+.milestones li {
+  padding: 0.5rem 0;
+}
+.milestones small,
+.milestones strong {
+  display: block;
+}
+.milestones p,
+.shopItem p {
+  margin: 4px 0;
+  font-size: 13px;
+}
+.milestones small {
+  color: #89696a;
+  font-size: 9px;
+}
+.drawer .row,
+.shopItem {
+  width: 100%;
+  gap: 11px;
+  margin: 8px 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.drawer .row strong,
+.shopItem div {
+  flex: 1;
+  text-align: left;
+}
+.drawer p svg {
+  vertical-align: middle;
+}
+.workbench fieldset {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 10px;
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+  margin: 12px 0;
+}
+.workbench legend {
+  font-weight: 800;
+}
+.workbench label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.workbench input[type='number'] {
+  width: 75px;
+}
+.workbench textarea,
+.workbench details {
+  width: 100%;
+}
+.workbench pre {
+  font: 12px/1.4 monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.goose input,
+.goose select,
+.goose textarea {
+  background: #fffaf1;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 6px;
+}
+.loginScene {
+  min-height: 100svh;
+  background: #f9e8cc;
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  gap: clamp(12px, 5vw, 80px);
+  align-items: center;
+  padding: clamp(15px, 4vw, 70px);
+}
+.loginArt {
+  height: 84svh;
+  border-radius: 48% 48% 20px 20px;
+  background: url('/game/journal.webp') center/cover;
+  box-shadow: 0 10px 35px var(--shade);
+}
+.loginCard {
+  max-width: 360px;
+}
+.loginCard h1 {
+  font-size: clamp(56px, 6vw, 96px);
+  letter-spacing: -0.065em;
+  margin: 0.2em 0;
+}
+.loginCard p {
+  font-size: 18px;
+}
+.loginCard label,
+.loginCard label input {
+  display: block;
+  width: 100%;
+  margin: 8px 0;
+}
+.loginCard .primary {
+  margin: 8px 0;
+}
+.loginCard .quiet {
+  background: none;
+  border: 0;
+  font-size: 12px;
+}
+@media (max-width: 650px) {
+  .gameHeader {
+    padding: 12px 14px;
+  }
+  .brandMark {
+    width: 32px;
+    height: 32px;
+  }
+  .placeHeading {
+    top: 72px;
+    left: 16px;
+  }
+  .placeHeading h1 {
+    font-size: 32px;
+  }
+  .playFooter {
+    left: 10px;
+    right: 10px;
+    bottom: max(12px, env(safe-area-inset-bottom));
+    gap: 5px;
+  }
+  .goose .questCard {
+    padding: 7px;
+    gap: 6px;
+  }
+  .questIcon {
+    display: none;
+  }
+  .questCard strong {
+    font-size: 16px;
+  }
+  .actionBar {
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 6px;
+  }
+  .goose .toolShelf button {
+    padding: 6px 9px;
+  }
+  .goose .interact {
+    font-size: 13px;
+    min-height: 38px;
+  }
+  .interact kbd {
+    display: none;
+  }
+  .game .mailNotice {
+    top: 151px;
+    left: 14px;
+    right: auto;
+  }
+  .statusArea {
+    bottom: 114px;
+  }
+  .backdrop {
+    padding: 6px;
+  }
+  .drawer {
+    width: min(420px, 100%);
+    padding: 15px;
+  }
+  .loginScene {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .loginArt {
+    height: 39svh;
+    border-radius: 24px;
+  }
+  .loginCard {
+    padding: 0 12px 16px;
+  }
+  .loginCard h1 {
+    font-size: 50px;
+  }
+  .loginCard h1 br {
+    display: none;
+  }
+}

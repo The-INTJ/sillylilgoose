@@ -1,0 +1,406 @@
+import { createHash, timingSafeEqual, createHmac } from 'node:crypto';
+import {
+  freshWorld,
+  applyAction,
+  catalog,
+  roadmap,
+  devAction,
+  devCommands,
+  presets,
+  questScript,
+  requireThat,
+  Problem,
+  spots,
+  objective,
+} from '../world.mjs';
+import { transact, verifyToken, legacyPet, localPreview } from './store.mjs';
+
+const digest = (x) => createHash('sha256').update(x).digest('hex');
+const equals = (a, b) =>
+  Boolean(a && b) && timingSafeEqual(Buffer.from(digest(a)), Buffer.from(digest(b)));
+const localHost = (h) => ['localhost', '127.0.0.1', '[::1]'].includes(h);
+const topics = {
+  help: { routes: ['GET /api/v1/help/{topic}'], example: 'GET /api/v1/help/earnings' },
+  world: {
+    routes: ['GET /api/v1/world'],
+    description: 'Dragon, wallet, inventory, location, quest and recent earnings.',
+  },
+  catalog: {
+    routes: ['GET /api/v1/catalog'],
+    description: 'Prices, ownership and affordability. Choose purchases in the game.',
+  },
+  roadmap: {
+    routes: ['GET /api/v1/roadmap'],
+    description: 'Playable and planned levels, goals and rewards.',
+  },
+  earnings: {
+    routes: ['GET /api/v1/earnings', 'POST /api/v1/earnings'],
+    example: { completionId: 'todo-2026-12-02-001', points: 5, label: 'finished my sketch' },
+    description:
+      'List receipts newest first, using before for older entries. Only the agent may report earnings. Reuse the original ID and payload on retry.',
+  },
+  notes: {
+    routes: ['POST /api/v1/notes', 'GET /api/v1/notes?after=0'],
+    example: { text: 'Could the next reward be a purple frog?', replyTo: 1 },
+    description:
+      'Omit replyTo to start a thread. Pass nextCursor as after to read subsequent messages.',
+  },
+  play: { routes: ['POST /api/v1/play'], example: { type: 'walk', target: 'bench' } },
+  dev: {
+    routes: ['GET /api/v1/dev', 'POST /api/v1/dev'],
+    example: { steps: [{ type: 'walk', target: 'door' }, { type: 'inspect' }] },
+  },
+  migration: {
+    routes: ['POST /api/v1/migration'],
+    description: 'One-time player-only legacy pet recovery.',
+  },
+};
+const perms = {
+  agent: ['help', 'world', 'catalog', 'roadmap', 'earnings', 'notes'],
+  player: ['help', 'world', 'catalog', 'roadmap', 'earnings', 'play', 'migration'],
+  tester: ['help', 'world', 'catalog', 'roadmap', 'play', 'dev', 'notes'],
+  developer: ['help', 'world', 'catalog', 'roadmap', 'dev', 'notes'],
+};
+function localSession(role) {
+  return createHmac('sha256', process.env.GOOSE_PREVIEW_SECRET)
+    .update('preview-session/' + role)
+    .digest('hex');
+}
+async function identity(req) {
+  const token = req.headers.get('authorization')?.replace(/^Bearer\s+/i, '');
+  if (equals(token, process.env.GOOSE_AGENT_KEY)) return 'agent';
+  if (equals(token, process.env.GOOSE_DEV_KEY)) return 'developer';
+  if (localPreview()) {
+    const cookie = req.headers.get('cookie')?.match(/(?:^|;\s*)goose_preview=(\w+)/)?.[1];
+    for (const role of ['tester', 'player']) if (equals(cookie, localSession(role))) return role;
+  }
+  if (token && !localPreview()) {
+    let user;
+    try {
+      user = await verifyToken(token);
+    } catch {
+      throw new Problem('unrecognized credential', 401);
+    }
+    if (user.uid === process.env.GOOSE_DEV_UID) return 'tester';
+    if (user.uid === process.env.GOOSE_PLAYER_UID) return 'player';
+    throw new Problem('this login has no world assigned', 403);
+  }
+  return null;
+}
+const reply = (data, topic, status = 200, headers = {}) =>
+  Response.json(
+    {
+      ...data,
+      hint: 'use /api/v1/help' + (topic === 'help' ? '' : '/' + topic) + ' to see options',
+    },
+    { status, headers: { 'Cache-Control': 'private, no-store', ...headers } },
+  );
+async function body(req) {
+  const input = await req.text();
+  requireThat(input.length <= 24000, 'request is too large', 413);
+  let obj;
+  try {
+    obj = JSON.parse(input);
+  } catch {
+    throw new Problem('send a JSON object');
+  }
+  requireThat(obj && typeof obj === 'object' && !Array.isArray(obj), 'send a JSON object');
+  return obj;
+}
+const safeInt = (x, max) => Number.isSafeInteger(x) && x >= 0 && x <= max;
+const cleanText = (x, n) => typeof x === 'string' && x.trim().length > 0 && x.length <= n;
+function recover(raw) {
+  if (!raw) return null;
+  requireThat(['hatched', 'egg'].includes(raw.stage), 'unknown legacy stage');
+  const name = (v) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 80) : null);
+  const time = (v) => (safeInt(v, 8640000000000000) ? v : null);
+  return {
+    stage: raw.stage,
+    petName: name(raw.petName),
+    ownerName: name(raw.ownerName),
+    createdAtMs: time(raw.createdAtMs),
+    hatchedAtMs: time(raw.hatchedAtMs),
+    feedTimesMs: Array.isArray(raw.feedTimesMs)
+      ? raw.feedTimesMs
+          .slice(0, 100)
+          .map(time)
+          .filter((v) => v !== null)
+      : [],
+  };
+}
+export async function handle(req, parts) {
+  let topic = parts[0] || 'help';
+  try {
+    const url = new URL(req.url),
+      method = req.method;
+    const host = req.headers.get('host') || url.host;
+    if (localPreview())
+      requireThat(
+        localHost(url.hostname) && localHost(new URL('http://' + host).hostname),
+        'local preview only',
+        403,
+      );
+    if (method === 'POST' && req.headers.has('origin')) {
+      const origin = new URL(req.headers.get('origin'));
+      requireThat(
+        origin.host === host && (origin.protocol === 'https:' || origin.protocol === url.protocol),
+        'cross-origin request',
+        403,
+      );
+    }
+    if (topic === 'preview' && localPreview()) {
+      if (method === 'GET') return reply({ available: true }, 'help');
+      requireThat(method === 'POST', 'use POST', 405);
+      const b = await body(req);
+      if (b.logout)
+        return reply({ ok: true }, 'help', 200, {
+          'Set-Cookie': 'goose_preview=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0',
+        });
+      const role = b.role === 'tester' ? 'tester' : 'player';
+      if (role === 'tester')
+        requireThat(
+          equals(b.password, process.env.GOOSE_TEST_PASSWORD),
+          'incorrect testing password',
+          401,
+        );
+      return reply({ role }, 'help', 200, {
+        'Set-Cookie':
+          'goose_preview=' +
+          localSession(role) +
+          '; Path=/; HttpOnly; SameSite=Strict; Max-Age=2592000',
+      });
+    }
+    const role = await identity(req);
+    if (topic === 'help') {
+      requireThat(method === 'GET', 'use GET', 405);
+      const allowed = role ? perms[role] : ['help'];
+      if (parts[1] && parts[1] !== 'help') {
+        requireThat(
+          allowed.includes(parts[1]),
+          role ? 'unavailable topic' : 'send your bearer key',
+          role ? 403 : 401,
+        );
+        return reply({ topic: parts[1], ...topics[parts[1]] }, parts[1]);
+      }
+      return reply(
+        {
+          authentication: 'Authorization: Bearer <key>',
+          topics: Object.fromEntries(allowed.map((t) => [t, '/api/v1/help/' + t])),
+          preview: localPreview(),
+        },
+        'help',
+      );
+    }
+    requireThat(role, 'sign in or send your bearer key', 401);
+    requireThat(Object.hasOwn(topics, topic) && parts.length === 1, 'unknown endpoint', 404);
+    requireThat(perms[role].includes(topic), 'this credential cannot use that action', 403);
+    const scope = ['tester', 'developer'].includes(role) ? 'sandbox' : 'player';
+    const key = 'world-' + scope;
+    if (topic === 'roadmap') {
+      requireThat(method === 'GET', 'use GET', 405);
+      return reply({ levels: roadmap }, topic);
+    }
+    if (topic === 'notes') {
+      requireThat(['GET', 'POST'].includes(method), 'use GET or POST', 405);
+      if (method === 'GET') {
+        const after = Number(url.searchParams.get('after') || 0);
+        requireThat(safeInt(after, Number.MAX_SAFE_INTEGER), 'invalid cursor');
+        return reply(
+          await transact(async (tx) => {
+            const end = (await tx.get('notes-count')) || 0,
+              items = [];
+            for (let i = after + 1; i <= Math.min(end, after + 30); i++)
+              items.push(await tx.get('note-' + i));
+            return {
+              items,
+              nextCursor: items.at(-1)?.id ?? after,
+              hasMore: after + items.length < end,
+            };
+          }),
+          topic,
+        );
+      }
+      const b = await body(req);
+      requireThat(cleanText(b.text, 8000), 'text must be 1 to 8000 characters');
+      const item = await transact(async (tx) => {
+        const count = (await tx.get('notes-count')) || 0;
+        const parent =
+          b.replyTo === undefined
+            ? null
+            : safeInt(b.replyTo, count) && (await tx.get('note-' + b.replyTo));
+        requireThat(b.replyTo === undefined || parent, 'unknown parent note');
+        const note = {
+          id: count + 1,
+          thread: parent?.thread ?? count + 1,
+          replyTo: parent?.id ?? null,
+          author: role === 'agent' ? 'her-agent' : 'drew',
+          text: b.text.trim(),
+          createdAt: Date.now(),
+        };
+        tx.set('notes-count', note.id);
+        tx.set('note-' + note.id, note);
+        return note;
+      });
+      return reply({ item }, topic, 201);
+    }
+    if (topic === 'world' || topic === 'catalog') {
+      requireThat(method === 'GET', 'use GET', 405);
+      const w = await transact(async (tx) => (await tx.get(key)) ?? freshWorld());
+      if (topic === 'catalog')
+        return reply(
+          {
+            items: catalog.map((i) => ({
+              ...i,
+              owned: w.owned.includes(i.id),
+              affordable: w.balance >= i.price,
+            })),
+          },
+          topic,
+        );
+      return reply({ world: w, objective: objective(w), places: spots[w.area], role }, topic);
+    }
+    if (topic === 'earnings' && method === 'GET') {
+      const before = Number(url.searchParams.get('before') ?? Number.MAX_SAFE_INTEGER);
+      requireThat(safeInt(before, Number.MAX_SAFE_INTEGER), 'invalid receipt cursor');
+      return reply(
+        await transact(async (tx) => {
+          const count = (await tx.get('award-count')) || 0,
+            items = [];
+          for (let n = Math.min(count, before - 1); n > 0 && items.length < 20; n--)
+            items.push(await tx.get('award-' + n));
+          return {
+            items,
+            nextBefore: items.at(-1)?.number ?? null,
+            hasMore: (items.at(-1)?.number ?? 0) > 1,
+          };
+        }),
+        topic,
+      );
+    }
+    if (topic === 'dev' && method === 'GET')
+      return reply({ commands: devCommands, presets, places: spots, questScript }, topic);
+    requireThat(method === 'POST', 'use POST', 405);
+    const b = await body(req);
+    if (topic === 'migration') {
+      const existing = await transact((tx) => tx.get(key));
+      if (existing?.legacy?.stage === 'hatched') return reply({ imported: false }, topic);
+      const old = recover(await legacyPet());
+      const fallback = recover(b.local);
+      const pet =
+        old?.stage === 'hatched' ? old : fallback?.stage === 'hatched' ? fallback : old || fallback;
+      if (!pet) return reply({ imported: false }, topic);
+      return reply(
+        await transact(async (tx) => {
+          const w = (await tx.get(key)) ?? freshWorld();
+          if (w.legacy && (w.legacy.stage === 'hatched' || pet.stage !== 'hatched'))
+            return { imported: false };
+          w.legacy = pet;
+          w.petName = pet.petName || w.petName;
+          w.ownerName = pet.ownerName;
+          w.revision++;
+          tx.set(key, w);
+          return { imported: true };
+        }),
+        topic,
+      );
+    }
+    if (topic === 'earnings') {
+      requireThat(role === 'agent', 'the agent key is required to credit points', 403);
+      requireThat(
+        cleanText(b.completionId, 180) && safeInt(b.points, 1000000) && b.points > 0,
+        'supply a stable completionId and 1 to 1000000 integer points',
+      );
+      requireThat(
+        b.label === undefined || cleanText(b.label, 180),
+        'label must be 1 to 180 characters',
+      );
+      const id = b.completionId.trim(),
+        label = b.label?.trim() || '',
+        rk = 'receipt-' + digest(id);
+      return reply(
+        await transact(async (tx) => {
+          const prev = await tx.get(rk);
+          if (prev) {
+            requireThat(
+              prev.points === b.points && prev.label === label,
+              'completion ID already used with different data',
+              409,
+            );
+            return { receipt: prev };
+          }
+          const w = (await tx.get(key)) ?? freshWorld(),
+            balance = w.balance + b.points;
+          requireThat(Number.isSafeInteger(balance), 'balance limit reached', 409);
+          const number = ((await tx.get('award-count')) || 0) + 1;
+          const receipt = {
+            number,
+            id,
+            points: b.points,
+            label,
+            balance,
+            at: Date.now(),
+            newlyAffordable: catalog
+              .filter((i) => !w.owned.includes(i.id) && i.price > w.balance && i.price <= balance)
+              .map((i) => i.id),
+          };
+          w.balance = balance;
+          w.latestAward = receipt;
+          w.revision++;
+          tx.set(key, w);
+          tx.set(rk, receipt);
+          tx.set('award-count', number);
+          tx.set('award-' + number, receipt);
+          return { receipt };
+        }),
+        topic,
+      );
+    }
+    if (topic === 'play') {
+      return reply(
+        await transact(async (tx) => {
+          const w = (await tx.get(key)) ?? freshWorld();
+          requireThat(b.revision === w.revision, 'world changed, refresh before trying again', 409);
+          const result = applyAction(w, b);
+          tx.set(key, result.world);
+          return result;
+        }),
+        topic,
+      );
+    }
+    requireThat(
+      Array.isArray(b.steps) && b.steps.length > 0 && b.steps.length <= 64,
+      'send 1 to 64 steps',
+    );
+    const result = await transact(async (tx) => {
+      let w = (await tx.get(key)) ?? freshWorld(),
+        snapshot = await tx.get('sandbox-snapshot');
+      const results = [];
+      for (const [step, cmd] of b.steps.entries()) {
+        try {
+          const r = devAction(w, cmd, snapshot, Date.now());
+          w = r.world;
+          if (r.snapshot) snapshot = r.snapshot;
+          results.push({
+            step,
+            message: r.message,
+            ...(cmd.type === 'inspect' ? { world: structuredClone(w) } : {}),
+          });
+        } catch (e) {
+          if (!(e instanceof Problem)) throw e;
+          return { error: e.message, failedStep: step, observed: w, results, rolledBack: true };
+        }
+      }
+      tx.set(key, w);
+      if (snapshot) tx.set('sandbox-snapshot', snapshot);
+      return { world: w, results };
+    });
+    return reply(result, topic, result.error ? 409 : 200);
+  } catch (e) {
+    if (!(e instanceof Problem)) console.error('Goose API request failed', topic, e.code ?? e.name);
+    return reply(
+      { error: e instanceof Problem ? e.message : 'world storage or sign-in is unavailable' },
+      Object.hasOwn(topics, topic) ? topic : 'help',
+      e instanceof Problem ? e.status : 503,
+    );
+  }
+}

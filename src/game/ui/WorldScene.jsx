@@ -1,0 +1,343 @@
+'use client';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { Html, useGLTF } from '@react-three/drei';
+import { AnimationMixer, Box3, LoopOnce, Vector3 } from 'three';
+import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { Flower2, Hammer, Mail, DoorOpen, Sprout, Waves, Wheat, Moon, Flame } from 'lucide-react';
+import { spots, labels, isRipe } from '../world.mjs';
+
+const icons = {
+  garden: Sprout,
+  bench: Hammer,
+  mail: Mail,
+  door: DoorOpen,
+  reeds: Wheat,
+  water: Waves,
+  quilt: Moon,
+  hearth: Flame,
+};
+function Orb({ p, scale, color }) {
+  return (
+    <mesh position={p} scale={scale}>
+      <sphereGeometry args={[1, 14, 10]} />
+      <meshStandardMaterial color={color} roughness={0.9} />
+    </mesh>
+  );
+}
+function Frog({ x, z, color = '#83c28d' }) {
+  return (
+    <group position={[x, 0.26, z]}>
+      <Orb p={[0, 0.13, 0]} scale={[0.3, 0.22, 0.24]} color={color} />
+      {[-1, 1].map((sign) => (
+        <group key={sign}>
+          <Orb p={[0.19 * sign, 0.27, 0.08]} scale={[0.113, 0.133, 0.1]} color={color} />
+          <Orb p={[0.19 * sign, 0.3, 0.17]} scale={[0.044, 0.052, 0.026]} color="#503a48" />
+          <Orb p={[sign * 0.27, 0.035, 0.11]} scale={[0.15, 0.07, 0.14]} color={color} />
+        </group>
+      ))}
+    </group>
+  );
+}
+function Flower({ x, z, color }) {
+  return (
+    <group position={[x, 0.23, z]}>
+      {Array.from({ length: 5 }, (_, i) => (
+        <Orb
+          key={i}
+          p={[0.12 * Math.cos(i * 1.257), 0, 0.12 * Math.sin(i * 1.257)]}
+          scale={[0.12, 0.075, 0.12]}
+          color={color}
+        />
+      ))}
+      <Orb p={[0, 0.05, 0]} scale={[0.075, 0.06, 0.075]} color="#ffda83" />
+    </group>
+  );
+}
+function Scenery({ area, world, now }) {
+  const { scene } = useGLTF('/game/' + area + '.glb');
+  useEffect(() => {
+    scene.traverse((o) => {
+      if (o.isMesh) {
+        o.castShadow = true;
+        o.receiveShadow = true;
+      }
+    });
+  }, [scene]);
+  return (
+    <>
+      <primitive object={scene} />
+      {area === 'pond' ? (
+        <>
+          {world.crop !== 'empty' &&
+            [-2.95, -2.4, -1.85].map((x) => (
+              <group key={x} position={[x, 0.31, -2]}>
+                <Orb p={[-0.07, 0.12, 0]} scale={[0.16, 0.16, 0.08]} color="#589b74" />
+                <Orb p={[0.08, 0.14, 0]} scale={[0.13, 0.2, 0.08]} color="#84cb91" />
+                {isRipe(world, now) && (
+                  <group position={[0, 0.27, 0]}>
+                    <Flower x={0} z={0} color="#eab7ef" />
+                  </group>
+                )}
+              </group>
+            ))}
+          {world.bedsPlaced > 0 && (
+            <>
+              <Orb p={[2.3, 0.24, -0.56]} scale={[0.55, 0.11, 0.43]} color="#b0ce7f" />
+              <Frog x={2.3} z={-0.56} />
+            </>
+          )}
+          {world.owned.includes('frog') && <Frog x={3.43} z={-0.82} color="#bd9fda" />}
+          {world.owned.includes('blossoms') &&
+            [1.1, 1.5, 1.85].map((x) => <Flower key={x} x={x} z={-1.24} color="#ffad9b" />)}
+        </>
+      ) : (
+        <>
+          <group position={[4, 0.59, 1.96]} rotation={[-0.16, 0, 0.04]}>
+            <mesh>
+              <boxGeometry args={[0.62, 0.4, 0.12]} />
+              <meshStandardMaterial color="#fff1d4" />
+            </mesh>
+            <Orb p={[0, 0, 0.085]} scale={[0.077, 0.077, 0.025]} color="#be6a78" />
+            <mesh position={[0, -0.3, -0.05]}>
+              <boxGeometry args={[0.1, 0.61, 0.12]} />
+              <meshStandardMaterial color="#b78068" />
+            </mesh>
+          </group>
+          {world.owned.includes('quilt') && (
+            <mesh position={[-3.35, 0.765, -0.25]}>
+              <boxGeometry args={[1.74, 0.06, 1.41]} />
+              <meshStandardMaterial color="#c86386" />
+            </mesh>
+          )}
+        </>
+      )}
+    </>
+  );
+}
+
+function GameStage({ world, onWalk, onSpot, selected, now, reduced }) {
+  const dragon = useGLTF('/game/dragon.glb');
+  const { model, mixer, actions, scale, base } = useMemo(() => {
+    const model = clone(dragon.scene);
+    model.traverse((o) => {
+      if (o.isMesh) {
+        o.castShadow = true;
+        o.material = o.material.clone();
+        o.material.emissiveIntensity = 0.18;
+      }
+    });
+    model.updateMatrixWorld(true);
+    const bounds = new Box3().setFromObject(model, true);
+    const scale = 1.55 / Math.max(0.00001, bounds.max.y - bounds.min.y);
+    const mixer = new AnimationMixer(model);
+    const actions = Object.fromEntries(dragon.animations.map((a) => [a.name, mixer.clipAction(a)]));
+    return { model, mixer, actions, scale, base: -bounds.min.y * scale };
+  }, [dragon]);
+  const { camera, size } = useThree();
+  const actor = useRef(null),
+    motion = useRef(null),
+    currentClip = useRef(''),
+    lastSeq = useRef(world.revision);
+  const [area, setArea] = useState(world.area);
+  const [replayScenery, setReplayScenery] = useState(null);
+  const motionState = () => ({
+    x: world.pos[0],
+    z: world.pos[1],
+    area: world.area,
+    pose: world.pose,
+    queue: [],
+    trail: [],
+    pause: 0,
+    face: 0.25,
+  });
+  if (!motion.current) motion.current = motionState();
+  useEffect(() => {
+    const m = motion.current;
+    const incoming = world.events.filter((e) => e.seq > lastSeq.current);
+    if (incoming.length) {
+      if (incoming[0].seq > lastSeq.current + 1) {
+        const first = incoming[0];
+        m.queue = [];
+        m.trail = [];
+        m.x = first.from?.[0] ?? first.pos[0];
+        m.z = first.from?.[1] ?? first.pos[1];
+      }
+      m.queue.push(...incoming);
+    } else if (world.revision !== lastSeq.current && !m.queue.length && !m.trail.length) {
+      Object.assign(m, motionState());
+    }
+    lastSeq.current = world.revision;
+    // The save revision identifies a new batch of authoritative events.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [world.revision]);
+  useEffect(
+    () => () => {
+      mixer.stopAllAction();
+      currentClip.current = '';
+    },
+    [mixer],
+  );
+  useEffect(() => {
+    camera.zoom = Math.min(size.width / (size.width < 650 ? 8 : 14.5), size.height / 10.8);
+    camera.updateProjectionMatrix();
+  }, [camera, size]);
+  const targetCam = useMemo(() => new Vector3(), []);
+  const cameraReady = useRef(false);
+  useFrame((_, elapsed) => {
+    const dt = Math.min(elapsed, 0.09),
+      m = motion.current;
+    m.pause = Math.max(0, m.pause - dt);
+    if (!m.trail.length && !m.pause && m.queue.length) {
+      const ev = m.queue.shift();
+      setReplayScenery(m.queue.length ? ev.scenery : null);
+      if (m.area !== ev.area) {
+        m.area = ev.area;
+        m.x = ev.pos[0];
+        m.z = ev.pos[1];
+      }
+      if (ev.type === 'walk') {
+        if (m.pose === 'sleep' && ev.path?.length) {
+          m.pose = 'wake';
+          m.pause = reduced ? 0 : 0.32;
+        }
+        m.trail = [...(ev.path || [])];
+        if (!m.trail.length) {
+          m.x = ev.pos[0];
+          m.z = ev.pos[1];
+          m.pose = 'idle';
+        }
+      } else {
+        m.x = ev.pos[0];
+        m.z = ev.pos[1];
+        m.pose = ev.pose;
+        m.pause = reduced ? 0 : 0.24;
+      }
+    }
+    if (m.trail.length && !m.pause) {
+      const [tx, tz] = m.trail[0],
+        dx = tx - m.x,
+        dz = tz - m.z,
+        dist = Math.hypot(dx, dz),
+        step = dt * (m.queue.length > 4 ? 8 : 4.8);
+      m.pose = 'walk';
+      if (dist > 0.01) m.face = Math.atan2(dx, dz);
+      if (dist <= step) {
+        m.x = tx;
+        m.z = tz;
+        m.trail.shift();
+        if (!m.trail.length) m.pose = 'idle';
+      } else {
+        m.x += (dx * step) / dist;
+        m.z += (dz * step) / dist;
+      }
+    }
+    if (m.area !== area) setArea(m.area);
+    if (actor.current) {
+      const inBed = m.area === 'cottage' && Math.abs(m.x + 3.35) < 0.9 && Math.abs(m.z + 0.5) < 1.1;
+      const bed = inBed ? 0.79 : 0.13;
+      const asleep = m.pose === 'sleep';
+      actor.current.position.set(m.x, bed + base * (asleep ? 0.76 : 1), m.z);
+      actor.current.rotation.set(asleep ? -0.4 : 0, m.face, asleep ? -1.05 : 0);
+      actor.current.scale.set(scale * (asleep ? 1.03 : 1), scale * (asleep ? 0.68 : 1), scale);
+    }
+    const clip = m.pose === 'idle' ? '' : m.pose;
+    if (clip !== currentClip.current) {
+      const prev = actions[currentClip.current];
+      prev?.fadeOut(0.1);
+      const next = actions[clip];
+      if (next) {
+        if (['wake', 'nuzzle'].includes(clip)) {
+          next.setLoop(LoopOnce, 1);
+          next.clampWhenFinished = true;
+        }
+        next.reset().fadeIn(0.12).play();
+      }
+      currentClip.current = clip;
+    }
+    mixer.update(reduced ? 0 : dt);
+    const narrow = size.width < 650;
+    const cx = m.x * (narrow ? 0.81 : 0.26),
+      cz = m.z * (narrow ? 0.55 : 0.28);
+    targetCam.set(cx + 0.45, 10 + cz * 0.04, cz + 9.8);
+    camera.position.lerp(targetCam, cameraReady.current && !reduced ? 1 - Math.exp(-dt * 6) : 1);
+    camera.lookAt(camera.position.x - 0.45, narrow ? 0.45 : 1.25, camera.position.z - 9.8);
+    cameraReady.current = true;
+  });
+  return (
+    <>
+      <hemisphereLight args={['#fff3d8', '#d0abad', 1.55]} />
+      <directionalLight
+        position={[-4, 8, 4]}
+        intensity={2.0}
+        color="#ffefd8"
+        castShadow
+        shadow-mapSize={[1024, 1024]}
+        shadow-camera-left={-9}
+        shadow-camera-right={9}
+        shadow-camera-top={8}
+        shadow-camera-bottom={-8}
+        shadow-normalBias={0.025}
+        shadow-bias={-0.0004}
+      />
+      <Scenery
+        area={area}
+        world={replayScenery ? { ...world, ...replayScenery } : world}
+        now={now}
+      />
+      <group ref={actor}>
+        <primitive object={model} />
+      </group>
+      {world.showGrid && (
+        <gridHelper args={[10, 20, '#7c5470', '#987589']} position={[0, 0.36, 0]} />
+      )}
+      <mesh
+        rotation={[-Math.PI / 2, 0, 0]}
+        position={[0, 0.02, 0]}
+        onClick={(e) => {
+          e.stopPropagation();
+          onWalk([Math.round(e.point.x * 2) / 2, Math.round(e.point.z * 2) / 2]);
+        }}
+      >
+        <planeGeometry args={[11, 8]} />
+        <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+      </mesh>
+      {Object.entries(spots[area]).map(([id, [x, z]]) => {
+        const Icon = icons[id] || Flower2;
+        return (
+          <Html
+            key={area + id}
+            position={[x, id === 'quilt' ? 1.85 : 0.85, z]}
+            center
+            zIndexRange={[3, 2]}
+          >
+            <button
+              className={'placePin ' + (selected === id ? 'chosen' : '')}
+              title={labels[id]}
+              aria-label={'walk to ' + labels[id]}
+              onClick={() => onSpot(id)}
+            >
+              <Icon size={15} />
+            </button>
+          </Html>
+        );
+      })}
+    </>
+  );
+}
+export default function WorldScene(props) {
+  return (
+    <Canvas
+      shadows
+      orthographic
+      camera={{ position: [0, 10, 10], near: 0.01, far: 100, zoom: 75 }}
+      dpr={[1, 1.6]}
+      gl={{ alpha: true, antialias: true }}
+      fallback={<p>use the places menu to explore</p>}
+    >
+      <Suspense fallback={null}>
+        <GameStage {...props} />
+      </Suspense>
+    </Canvas>
+  );
+}

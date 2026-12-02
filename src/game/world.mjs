@@ -1,0 +1,440 @@
+export const catalog = [
+  {
+    id: 'quilt',
+    name: 'wildberry quilt',
+    price: 5,
+    description: 'a rose-colored patchwork for your bed',
+    area: 'cottage',
+  },
+  {
+    id: 'blossoms',
+    name: 'peach pond blossoms',
+    price: 10,
+    description: 'a cluster of flowers at the water’s edge',
+    area: 'pond',
+  },
+  {
+    id: 'frog',
+    name: 'lavender tree frog',
+    price: 18,
+    description: 'a second little neighbor for your pond',
+    area: 'pond',
+  },
+];
+export const roadmap = [
+  {
+    level: 2,
+    name: 'the first lily',
+    area: 'little lantern pond',
+    status: 'playable',
+    goal: 'grow a moonbell and weave a floating bed for a frog',
+    reward: 'lily-bed recipe and a resident frog',
+  },
+  {
+    level: 3,
+    name: 'lantern meadow',
+    status: 'planned',
+    goal: 'light three lanterns and guide a moth home',
+    reward: 'glow to reveal hidden seeds and paths',
+  },
+  {
+    level: 4,
+    name: 'pebblebrook',
+    status: 'planned',
+    goal: 'cross springy lily pads and repair the kiln',
+    reward: 'a short hop and ceramic cottage upgrades',
+  },
+  {
+    level: 5,
+    name: 'cinder hollow',
+    status: 'planned',
+    goal: 'dodge soot sprites and rescue an emberling',
+    reward: 'an ember companion and an upgraded hearth',
+  },
+];
+export const spots = {
+  cottage: { quilt: [-3.5, 0], hearth: [0, -1.5], bench: [3, -1], mail: [4, 1.5], door: [4.5, 0] },
+  pond: { door: [-4.5, 0], garden: [-2.5, -1], reeds: [1.5, 1.5], water: [2.5, 0.5] },
+};
+export const labels = {
+  quilt: 'quilt',
+  hearth: 'hearth',
+  bench: 'workbench',
+  mail: 'letters',
+  door: 'doorway',
+  garden: 'garden',
+  reeds: 'reeds',
+  water: 'lily pond',
+};
+export class Problem extends Error {
+  constructor(message, status = 400) {
+    super(message);
+    this.status = status;
+  }
+}
+export function requireThat(condition, message, status) {
+  if (!condition) throw new Problem(message, status);
+}
+export function freshWorld() {
+  return {
+    version: 1,
+    petName: 'little dragon',
+    ownerName: null,
+    legacy: null,
+    area: 'cottage',
+    pos: [-3.5, 0],
+    pose: 'sleep',
+    balance: 0,
+    owned: [],
+    inventory: { seeds: 1, reeds: 0, moonbells: 0, beds: 0 },
+    crop: 'empty',
+    readyAt: 0,
+    bedsPlaced: 0,
+    level: 1,
+    pets: 0,
+    latestAward: null,
+    seenAward: null,
+    clockOffset: 0,
+    collisions: true,
+    showGrid: false,
+    revision: 0,
+    events: [],
+  };
+}
+export function walkable(area, x, z) {
+  if (
+    !Number.isFinite(x) ||
+    !Number.isFinite(z) ||
+    !Number.isInteger(x * 2) ||
+    !Number.isInteger(z * 2) ||
+    Math.abs(x) > 4.5 ||
+    Math.abs(z) > 2.5
+  )
+    return false;
+  if (area === 'cottage')
+    return !(z <= -2 && (Math.abs(x) < 1 || x >= 2.5)) && !(x <= -4 && z >= 1.5);
+  return (
+    !(x >= 1 && x <= 4.5 && z <= 0 && ((x - 2.7) / 2.2) ** 2 + ((z + 1.28) / 1.65) ** 2 < 1) &&
+    !(x >= -3.5 && x <= -1.5 && z <= -1.5) &&
+    !(x >= 0.5 && x <= 2.5 && z >= 2)
+  );
+}
+export function pathTo(area, start, dest, collisions = true) {
+  if (
+    !Array.isArray(dest) ||
+    dest.length !== 2 ||
+    dest.some((v) => !Number.isFinite(v) || !Number.isInteger(v * 2)) ||
+    Math.abs(dest[0]) > 4.5 ||
+    Math.abs(dest[1]) > 2.5
+  )
+    return null;
+  const queue = [start],
+    previous = new Map([[String(start), null]]);
+  for (let i = 0; i < queue.length; i++) {
+    const cell = queue[i];
+    if (String(cell) === String(dest)) {
+      const path = [];
+      for (let c = cell; previous.get(String(c)); c = previous.get(String(c))) path.unshift(c);
+      return path;
+    }
+    for (const [dx, dz] of [
+      [0.5, 0],
+      [-0.5, 0],
+      [0, 0.5],
+      [0, -0.5],
+    ]) {
+      const next = [cell[0] + dx, cell[1] + dz];
+      if (
+        Math.abs(next[0]) > 4.5 ||
+        Math.abs(next[1]) > 2.5 ||
+        previous.has(String(next)) ||
+        (collisions && !walkable(area, ...next))
+      )
+        continue;
+      previous.set(String(next), cell);
+      queue.push(next);
+    }
+  }
+  return null;
+}
+export const near = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) <= 0.82;
+export const isRipe = (s, at) => s.crop === 'watered' && at + s.clockOffset >= s.readyAt;
+export function objective(s, at = Date.now()) {
+  if (s.level >= 2) return 'your frog has settled in. visit whenever you like.';
+  if (s.bedsPlaced) return 'pet the frog at the lily pond';
+  if (s.inventory.beds) return 'float the lily bed at the pond';
+  if (s.inventory.moonbells && s.inventory.reeds)
+    return 'weave a lily bed at the cottage workbench';
+  if (s.inventory.moonbells) return 'gather fallen reeds beside the pond';
+  if (s.crop === 'empty') return 'plant a moonbell in the pond garden';
+  if (s.crop === 'planted') return 'water your moonbell';
+  if (isRipe(s, at)) return 'pick your moonbell from the garden';
+  return s.inventory.reeds
+    ? 'check back when the moonbell opens'
+    : 'gather reeds while the moonbell grows';
+}
+export function verb(s, target, at = Date.now()) {
+  if (target === 'door') return s.area === 'pond' ? 'enter cottage' : 'visit pond';
+  if (target === 'garden')
+    return s.crop === 'empty'
+      ? 'plant seed'
+      : s.crop === 'planted'
+        ? 'water sprout'
+        : isRipe(s, at)
+          ? 'pick moonbell'
+          : 'check sprout';
+  if (target === 'water')
+    return s.inventory.beds
+      ? 'float lily bed'
+      : s.bedsPlaced || s.owned.includes('frog')
+        ? 'pet frog'
+        : 'watch the water';
+  return {
+    quilt: 'curl up',
+    hearth: 'warm up',
+    bench: 'weave lily bed',
+    reeds: 'gather reeds',
+    mail: 'read letters',
+  }[target];
+}
+function interact(s, target, now) {
+  const spot = spots[s.area][target];
+  requireThat(spot && near(s.pos, spot), 'walk closer first', 409);
+  const bag = s.inventory;
+  s.pose = 'nuzzle';
+  switch (target) {
+    case 'door':
+      s.area = s.area === 'pond' ? 'cottage' : 'pond';
+      s.pos = [...spots[s.area].door];
+      s.pose = 'idle';
+      return 'through the doorway';
+    case 'quilt':
+      s.pose = 'sleep';
+      return '...so cozy...';
+    case 'hearth':
+      return 'my toes are warm!';
+    case 'mail':
+      s.seenAward = s.latestAward?.id ?? null;
+      return s.latestAward ? 'a letter for me!' : 'all caught up';
+    case 'garden':
+      if (s.crop === 'empty') {
+        requireThat(bag.seeds > 0, 'a moonbell seed is needed', 409);
+        bag.seeds--;
+        s.crop = 'planted';
+        return 'a seed tucked in';
+      }
+      if (s.crop === 'planted') {
+        s.crop = 'watered';
+        s.readyAt = now + s.clockOffset + 20000;
+        return 'a little drink!';
+      }
+      if (isRipe(s, now)) {
+        s.crop = 'empty';
+        bag.moonbells++;
+        bag.seeds++;
+        return 'a moonbell and a fresh seed!';
+      }
+      return '...still growing...';
+    case 'reeds':
+      bag.reeds++;
+      return 'found a soft reed';
+    case 'bench':
+      requireThat(
+        bag.moonbells > 0 && bag.reeds > 0,
+        'bring a moonbell and a reed to weave a bed',
+        409,
+      );
+      bag.moonbells--;
+      bag.reeds--;
+      bag.beds++;
+      return 'i made a lily bed!';
+    case 'water':
+      if (bag.beds) {
+        bag.beds--;
+        s.bedsPlaced++;
+        return 'a frog hopped aboard!';
+      }
+      if (s.bedsPlaced || s.owned.includes('frog')) {
+        s.pets++;
+        if (s.bedsPlaced) s.level = 2;
+        return 'hello, little friend!';
+      }
+      return '...little ripples...';
+    default:
+      throw new Problem('unknown place');
+  }
+}
+export function applyAction(world, cmd, now = Date.now()) {
+  const s = structuredClone(world);
+  let message = '',
+    path = [];
+  switch (cmd.type) {
+    case 'home':
+      s.area = 'cottage';
+      s.pos = [...spots.cottage.quilt];
+      s.pose = 'sleep';
+      message = '...home...';
+      break;
+    case 'walk': {
+      const dest = cmd.target ? spots[s.area][cmd.target] : cmd.pos;
+      path = pathTo(s.area, s.pos, dest, s.collisions);
+      requireThat(path, 'that spot is out of reach', 409);
+      s.pos = [...dest];
+      s.pose = 'idle';
+      message = 'pitter patter';
+      break;
+    }
+    case 'interact':
+      message = interact(s, cmd.target, now);
+      break;
+    case 'buy': {
+      const item = catalog.find((i) => i.id === cmd.item);
+      requireThat(item, 'unknown item');
+      requireThat(!s.owned.includes(item.id), 'already in your world', 409);
+      requireThat(s.balance >= item.price, 'save a few more points', 409);
+      s.balance -= item.price;
+      s.owned.push(item.id);
+      message = item.name + ' is yours';
+      break;
+    }
+    default:
+      throw new Problem('unknown player action');
+  }
+  s.revision++;
+  const scenery = {
+    crop: s.crop,
+    readyAt: s.readyAt,
+    clockOffset: s.clockOffset,
+    bedsPlaced: s.bedsPlaced,
+    owned: s.owned,
+  };
+  s.events = [
+    ...s.events,
+    {
+      seq: s.revision,
+      type: cmd.type,
+      area: s.area,
+      from: world.pos,
+      pos: s.pos,
+      path,
+      pose: s.pose,
+      message,
+      scenery,
+    },
+  ].slice(-48);
+  return { world: s, message };
+}
+export const presets = ['fresh cottage', 'nearly affordable', 'pond ready'];
+export function preset(name) {
+  requireThat(presets.includes(name), 'unknown preset');
+  const s = freshWorld();
+  if (name === presets[1]) s.balance = 4;
+  if (name === presets[2]) {
+    s.area = 'pond';
+    s.pos = [2.5, 0.5];
+    s.pose = 'idle';
+    s.inventory.beds = 1;
+  }
+  return s;
+}
+export const devCommands = {
+  walk: '{"type":"walk","target":"door"} or supply pos [x,z]',
+  interact: '{"type":"interact","target":"door"}',
+  buy: '{"type":"buy","item":"quilt"}',
+  inspect: '{"type":"inspect"}',
+  advance: '{"type":"advance","seconds":30}',
+  points: '{"type":"points","value":10}',
+  inventory: '{"type":"inventory","item":"reeds","value":1}',
+  pose: '{"type":"pose","value":"sleep"}',
+  toggle: '{"type":"toggle","key":"showGrid","value":true} (showGrid or collisions)',
+  preset: '{"type":"preset","name":"pond ready"}',
+  snapshot: '{"type":"snapshot"}',
+  restore: '{"type":"restore"}',
+  assert: '{"type":"assert","key":"level","value":2}',
+  unlock: '{"type":"unlock","item":"blossoms"}',
+};
+export function devAction(s, cmd, snapshot, now) {
+  requireThat(cmd && typeof cmd === 'object', 'a command object is required');
+  if (['walk', 'interact', 'buy'].includes(cmd.type)) return applyAction(s, cmd, now);
+  const w = structuredClone(s);
+  switch (cmd.type) {
+    case 'inspect':
+      return { world: w, message: 'inspected' };
+    case 'snapshot':
+      return { world: w, snapshot: structuredClone(w), message: 'snapshot saved' };
+    case 'restore':
+      requireThat(snapshot, 'save a snapshot first', 409);
+      return {
+        world: { ...structuredClone(snapshot), revision: s.revision + 1, events: [] },
+        message: 'snapshot restored',
+      };
+    case 'preset':
+      return { world: { ...preset(cmd.name), revision: s.revision + 1 }, message: cmd.name };
+    case 'assert':
+      requireThat(
+        Object.hasOwn(w, cmd.key) && JSON.stringify(w[cmd.key]) === JSON.stringify(cmd.value),
+        'assertion failed for ' + cmd.key,
+        409,
+      );
+      return { world: w, message: 'assertion passed' };
+    case 'advance':
+      requireThat(
+        Number.isSafeInteger(cmd.seconds) && cmd.seconds >= 0 && cmd.seconds <= 86400,
+        'seconds must be between 0 and 86400',
+      );
+      w.clockOffset += cmd.seconds * 1000;
+      break;
+    case 'inventory':
+      requireThat(
+        Object.hasOwn(w.inventory, cmd.item) &&
+          Number.isSafeInteger(cmd.value) &&
+          cmd.value >= 0 &&
+          cmd.value <= 99999,
+        'invalid inventory value',
+      );
+      w.inventory[cmd.item] = cmd.value;
+      break;
+    case 'points':
+      requireThat(
+        Number.isSafeInteger(cmd.value) && cmd.value >= 0 && cmd.value <= 999999,
+        'invalid balance',
+      );
+      w.balance = cmd.value;
+      break;
+    case 'unlock':
+      requireThat(
+        catalog.some((i) => i.id === cmd.item),
+        'unknown upgrade',
+      );
+      if (!w.owned.includes(cmd.item)) w.owned.push(cmd.item);
+      break;
+    case 'toggle':
+      requireThat(
+        ['collisions', 'showGrid'].includes(cmd.key) && typeof cmd.value === 'boolean',
+        'invalid toggle',
+      );
+      w[cmd.key] = cmd.value;
+      break;
+    case 'pose':
+      requireThat(['idle', 'sleep', 'wake', 'nuzzle', 'walk'].includes(cmd.value), 'unknown pose');
+      w.pose = cmd.value;
+      break;
+    default:
+      throw new Problem('unknown sandbox command');
+  }
+  w.revision++;
+  return { world: w, message: cmd.type + ' updated' };
+}
+export const questScript = [
+  { type: 'preset', name: 'fresh cottage' },
+  ...['door', 'garden', 'garden', 'reeds'].flatMap((target) => [
+    { type: 'walk', target },
+    { type: 'interact', target },
+  ]),
+  { type: 'advance', seconds: 25 },
+  ...['garden', 'door', 'bench', 'door', 'water', 'water'].flatMap((target) => [
+    { type: 'walk', target },
+    { type: 'interact', target },
+  ]),
+  { type: 'assert', key: 'level', value: 2 },
+];
