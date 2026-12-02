@@ -64,3 +64,7 @@ Browser sign-in uses Firebase local persistence. A new tab starts the dragon at 
 
 The browser uses the role returned by verified world access. Add differences to the profile in [experience.mjs](src/game/experience.mjs). Its panel allowlist governs navigation, keyboard shortcuts and panel opening. The player gets the location marker, contextual actions and pocket controls. The tester also sees location details, the journal and workbench. Gameplay rules enforce the pond connection at the door, and the play endpoint enforces first-movement naming for the player. API permissions remain server-owned.
 
+
+## Pull request and deployment workflow
+
+When Drew requests a PR “start to finish,” that request authorizes merging the PR for that work and deploying it to production. Prepare the change on a branch, run the project checks, open the PR, and confirm the preview passes before merging into `main`. Vercel deploys `main` to production. Verify that the deployment for the merge commit succeeds and check the affected production page or assets before reporting completion.
