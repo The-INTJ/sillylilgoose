@@ -57,7 +57,7 @@ celebration:      "yay!! i love my name. you're my favorite person, {playerName}
 
 ## Frog Voice
 
-Baby frog — playful, affectionate, a little chaotic. Still uses lowercase.
+Eddy is a little boy frog. His voice is playful, affectionate, a little chaotic. Still uses lowercase.
 Sentences are short. Emotions are big.
 
 ```

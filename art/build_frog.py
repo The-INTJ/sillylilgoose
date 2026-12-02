@@ -25,6 +25,14 @@ COLORS = {
     "Lilypad": "648E77",
     "Leaf edge": "A5CE94",
     "Pollen": "E5AF52",
+    "Chestnut": "754C39",
+    "Warm iris": "98603C",
+    "Denim": "586E78",
+    "Denim hem": "85969A",
+    "Oat linen": "F5DEB3",
+    "Saddle": "A77149",
+    "Maple": "CB9665",
+    "Sprout": "96BA75",
 }
 MATERIALS = {}
 BONES = {}
@@ -135,19 +143,19 @@ def limbs(side, sign, hind):
     if hind:
         prefix = "Hind"
         path = [
-            (0.38, 0.25, 0.55),
-            (0.66, -0.02, 0.29),
-            (0.66, 0.45, 0.14),
-            (0.73, 0.06, 0.087),
+            (0.27, 0.08, 0.67),
+            (0.44, -0.105, 0.4),
+            (0.46, 0.19, 0.13),
+            (0.48, -0.13, 0.073),
         ]
-        sizes = [0.19, 0.235, 0.12, 0.058]
+        sizes = [0.146, 0.118, 0.080, 0.060]
     else:
         prefix = "Front"
         path = [
-            (0.44, -0.17, 0.68),
-            (0.54, -0.10, 0.39),
-            (0.45, -0.52, 0.13),
-            (0.48, -0.65, 0.087),
+            (0.315, 0.01, 1.07),
+            (0.49, 0.015, 0.77),
+            (0.386, -0.23, 0.85) if sign > 0 else (0.55, -0.12, 0.66),
+            (0.304, -0.31, 0.90) if sign > 0 else (0.54, -0.19, 0.61),
         ]
         sizes = [0.105, 0.098, 0.068, 0.048]
     path = [Vector((x * sign, y, z)) for x, y, z in path]
@@ -174,26 +182,49 @@ def limbs(side, sign, hind):
     widths.append(sizes[-1])
     weights.append({names[-1]: 1})
     tube(prefix + " limb", centers, widths, "Spearmint", weights, sides=18)
-    # Round the folded muscle over the acute bend in the leg.
-    if hind:
-        axis = path[1] - path[0]
-        ball(
-            "Folded haunch",
-            path[0].lerp(path[1], 0.52),
-            (0.235, 0.24, axis.length * 0.69),
-            "Spearmint",
-            names[0],
-            orient=axis.to_track_quat("Z", "Y").to_matrix(),
-        )
-    else:
+    if not hind:
         ball("Elbow", path[1], (0.10, 0.10, 0.10), "Spearmint", names[1])
+    # Rolled linen sleeves and short cuffs follow the upper limb's rotation.
+    segment = path[1] - path[0]
+    cuff = path[0].lerp(path[1], 0.85 if hind else 0.69)
+    tube(
+        "Short leg" if hind else "Linen sleeve",
+        [path[0], path[0].lerp(cuff, 0.45), cuff],
+        [0.165, 0.182, 0.16] if hind else [0.135, 0.148, 0.119],
+        "Denim" if hind else "Oat linen",
+        names[0],
+        sides=28,
+    )
+    tube(
+        "Folded cuff",
+        [cuff - 0.09 * segment, cuff, cuff + 0.06 * segment],
+        [0.163, 0.168, 0.155] if hind else [0.12, 0.126, 0.119],
+        "Denim hem" if hind else "Buttercream",
+        names[0],
+        sides=28,
+    )
     palm = path[-1]
-    ball("Palm", palm, (0.115, 0.14, 0.06), "Spearmint", names[-1])
+    ball(
+        "Palm",
+        palm,
+        (0.12, 0.145, 0.06) if hind else (0.082, 0.080, 0.075),
+        "Spearmint",
+        names[-1],
+    )
     for i in range(4 if hind else 3):
         spread = i - (1.5 if hind else 1)
-        end = palm + Vector(
-            (sign * (0.041 + 0.09 * spread), -0.20 + 0.035 * abs(spread), -0.042)
+        offset = (
+            (sign * (0.035 + 0.084 * spread), -0.21 + 0.035 * abs(spread), -0.033)
+            if hind
+            else (
+                sign * (-0.034 + 0.040 * spread),
+                -0.055 - 0.012 * (1 - abs(spread)),
+                (0.080 - 0.018 * abs(spread))
+                if sign > 0
+                else (-0.105 + 0.023 * abs(spread)),
+            )
         )
+        end = palm + Vector(offset)
         mid = palm.lerp(end, 0.54) + Vector((0, 0, 0.004))
         tube(
             "Digit",
@@ -206,7 +237,7 @@ def limbs(side, sign, hind):
         ball(
             "Sticky pad",
             end,
-            (0.049, 0.061, 0.028),
+            (0.050, 0.063, 0.028) if hind else (0.028, 0.031, 0.032),
             "Toe pads",
             names[-1],
             seg=14,
@@ -214,7 +245,7 @@ def limbs(side, sign, hind):
         )
 
 
-HEAD = Vector((0, -0.19, 0.96))
+HEAD = Vector((0, -0.10, 1.46))
 HR = (0.735, 0.54, 0.405)
 
 
@@ -224,28 +255,242 @@ def face_y(x, z):
     )
 
 
+def face_skin():
+    # A material boundary follows the muzzle around the continuous head surface.
+    verts, faces = [], []
+    segments, bands = 72, 28
+    for j in range(bands + 1):
+        for i in range(segments):
+            a = TAU * i / segments
+            front = max(0, math.cos(a))
+            boundary = -0.71 + 0.71 * front**1.7 + 0.12 * math.sin(a) ** 2 * front
+            lower = j / (bands / 2)
+            lat = (
+                -math.pi / 2 + lower * (boundary + math.pi / 2)
+                if lower <= 1
+                else boundary + (lower - 1) * (math.pi / 2 - boundary)
+            )
+            verts.append(
+                HEAD
+                + Vector(
+                    (
+                        HR[0] * math.cos(lat) * math.sin(a),
+                        -HR[1] * math.cos(lat) * math.cos(a),
+                        HR[2] * math.sin(lat),
+                    )
+                )
+            )
+            if j < bands:
+                v = j * segments + i
+                w = j * segments + (i + 1) % segments
+                faces.append((v, w, w + segments, v + segments))
+    obj = surface("Cream muzzle and mint crown", verts, faces, "Spearmint", "Head")
+    obj.data.materials.append(MATERIALS["Buttercream"])
+    for poly in obj.data.polygons:
+        if poly.index < segments * bands // 2:
+            poly.material_index = 1
+
+
+def sprout():
+    root = Vector((0.035, 0.038, 1.82))
+    fork = root + Vector((0.045, -0.012, 0.20))
+    bone("Sprig", root, fork, "Head")
+    tube(
+        "Sprout stem",
+        [root, root.lerp(fork, 0.58) - Vector((0.017, 0, 0)), fork],
+        [0.020, 0.016, 0.012],
+        "Lilypad",
+        "Sprig",
+    )
+    for side, length, lift in [(1, 0.24, 0.14), (-1, 0.18, 0.105)]:
+        verts, faces, midrib = [], [], []
+        for i in range(13):
+            t = i / 12
+            mid = fork + Vector(
+                (side * length * t, 0.013 * t, lift * t + 0.037 * math.sin(math.pi * t))
+            )
+            width = 0.058 * math.sin(math.pi * t) ** 0.8
+            midrib.append(mid)
+            verts.extend(
+                [
+                    mid + Vector((0, width, -width * 0.65)),
+                    mid,
+                    mid + Vector((0, -width * 0.85, -width * 0.85)),
+                ]
+            )
+            if i < 12:
+                k = i * 3
+                for j in (0, 1):
+                    face = (k + j, k + j + 3, k + j + 4, k + j + 1)
+                    faces.append(face if side == -1 else face[::-1])
+        surface("Seedling leaf", verts, faces, "Sprout", "Sprig")
+        tube(
+            "Leaf midrib",
+            midrib,
+            [0.006 * (1 - t / 13) for t in range(13)],
+            "Leaf edge",
+            "Sprig",
+            sides=7,
+        )
+
+
+def cloth_rings(name, rings, color, weight):
+    verts, faces = [], []
+    for j, (z, rx, ry, cy) in enumerate(rings):
+        for i in range(48):
+            a = TAU * i / 48
+            verts.append((rx * math.sin(a), cy - ry * math.cos(a), z))
+            if j < len(rings) - 1:
+                v = j * 48 + i
+                w = j * 48 + (i + 1) % 48
+                faces.append((v, w, w + 48, v + 48))
+    faces += [tuple(reversed(range(48))), tuple(range(len(verts) - 48, len(verts)))]
+    return surface(name, verts, faces, color, weight)
+
+
+def starter_clothes():
+    cloth_rings(
+        "Oat linen shirt",
+        [
+            (0.64, 0.31, 0.26, 0),
+            (0.73, 0.39, 0.32, 0),
+            (0.89, 0.39, 0.31, 0),
+            (1.02, 0.36, 0.27, 0.015),
+            (1.085, 0.32, 0.23, 0.02),
+            (1.12, 0.22, 0.18, 0.017),
+        ],
+        "Oat linen",
+        "Body",
+    )
+    cloth_rings(
+        "Pond blue shorts",
+        [
+            (0.48, 0.27, 0.22, 0.045),
+            (0.535, 0.355, 0.27, 0.035),
+            (0.62, 0.392, 0.31, 0.014),
+            (0.74, 0.385, 0.32, 0),
+            (0.765, 0.372, 0.304, 0),
+        ],
+        "Denim",
+        "Body",
+    )
+    cloth_rings(
+        "Waistband",
+        [(0.713, 0.388, 0.326, 0), (0.76, 0.383, 0.317, 0)],
+        "Denim hem",
+        "Body",
+    )
+    # A stitched bib and two brass buttons remain visible beneath the kerchief.
+    verts, faces = [], []
+    for j in range(5):
+        t = j / 4
+        z = 0.72 + 0.21 * t
+        for i in range(13):
+            u = i / 6 - 1
+            x = (0.255 - 0.045 * t) * u
+            y = -0.322 * math.sqrt(1 - (x / 0.40) ** 2) - 0.009
+            verts.append((x, y, z - 0.018 * t * u * u))
+            if i < 12 and j < 4:
+                v = j * 13 + i
+                faces.append((v, v + 1, v + 14, v + 13))
+    surface("Overall bib", verts, faces, "Denim", "Body")
+    for side in (-1, 1):
+        pts = [
+            (side * x, y, z)
+            for x, y, z in [
+                (0.17, -0.305, 0.9),
+                (0.21, -0.26, 0.99),
+                (0.236, -0.19, 1.055),
+                (0.24, -0.09, 1.095),
+                (0.235, 0.025, 1.11),
+                (0.235, 0.16, 1.065),
+                (0.19, 0.245, 0.98),
+                (0.16, 0.30, 0.78),
+            ]
+        ]
+        ribbon = []
+        for x, y, z in pts:
+            ribbon.extend([(x - 0.036, y - 0.004, z), (x + 0.036, y - 0.004, z)])
+        surface(
+            "Overall brace",
+            ribbon,
+            [(i, i + 1, i + 3, i + 2) for i in range(0, len(ribbon) - 2, 2)],
+            "Denim hem",
+            "Body",
+        )
+        ball("Honey button", pts[0], (0.031, 0.016, 0.031), "Pollen", "Body")
+    # The small pocket sits proud of the curved bib, with topstitching along its edge.
+    pocket = [
+        (-0.105, 0.851),
+        (-0.105, 0.794),
+        (0, 0.756),
+        (0.105, 0.794),
+        (0.105, 0.851),
+    ]
+    outline = [
+        (x, -0.322 * math.sqrt(1 - (x / 0.40) ** 2) - 0.019, z) for x, z in pocket
+    ]
+    surface(
+        "Map pocket",
+        outline + [(0, -0.345, 0.818)],
+        [(i, (i + 1) % 5, 5) for i in range(5)],
+        "Denim hem",
+        "Body",
+    )
+    tube("Pocket topstitch", outline, [0.004] * 5, "Oat linen", "Body", sides=7)
+    # A small canvas rucksack gives Eddy a recognizable silhouette from behind.
+    ball("Day pack", (0, 0.32, 0.84), (0.284, 0.184, 0.29), "Saddle", "Body")
+    ball("Pack flap", (0, 0.418, 0.94), (0.277, 0.114, 0.163), "Maple", "Body")
+    ball("Toggle", (0, 0.526, 0.905), (0.055, 0.016, 0.026), "Pollen", "Body")
+
+
 def character():
-    bone("Body", (0, 0.16, 0.36), (0, 0.16, 0.76))
-    bone("Head", (0, -0.08, 0.79), (0, -0.08, 1.16), "Body")
-    bone("Throat", (0, -0.29, 0.59), (0, -0.29, 0.77), "Body")
-    ball("Pear body", (0, 0.13, 0.52), (0.56, 0.59, 0.47), "Spearmint", "Body")
-    ball("Vanilla bib", (0, -0.18, 0.52), (0.435, 0.39, 0.389), "Buttercream", "Throat")
-    ball("Wide smiling head", HEAD, HR, "Spearmint", "Head", seg=48, rings=28)
+    bone("Body", (0, 0.08, 0.55), (0, 0.08, 0.99))
+    bone("Head", (0, -0.015, 1.17), (0, -0.015, 1.59), "Body")
+    bone("Throat", (0, -0.09, 1.04), (0, -0.09, 1.18), "Body")
+    ball("Chest", (0, 0.015, 0.88), (0.335, 0.256, 0.36), "Spearmint", "Body")
+    ball(
+        "Cream throat", (0, -0.055, 1.14), (0.287, 0.253, 0.20), "Buttercream", "Throat"
+    )
+    face_skin()
+    starter_clothes()
+    sprout()
     for side, s in SIDES:
         limbs(side, s, False)
         limbs(side, s, True)
-        eye = Vector((0.427 * s, -0.205, 1.242))
-        ball("Eye ridge", eye, (0.248, 0.246, 0.252), "Spearmint", "Head")
+        eye = HEAD + Vector((0.415 * s, -0.054, 0.278))
+        ball("Eye ridge", eye, (0.242, 0.226, 0.263), "Spearmint", "Head")
         # The eyes look toward the high game camera; scale the eye assembly to blink.
         rotation = Euler((math.radians(-22), 0, math.radians(s * 14))).to_matrix()
         center = eye + rotation @ Vector((0, -0.177, 0.045))
         name = "Eye." + side
         bone(name, center, center + Vector((0, 0, 0.12)), "Head")
         for label, offset, radii, mat in [
-            ("Honey rim", (0, 0, 0), (0.159, 0.071, 0.158), "Amber"),
-            ("Glass eye", (0, -0.032, 0.009), (0.143, 0.068, 0.145), "Chocolate"),
-            ("Catchlight", (-0.046, -0.090, 0.062), (0.041, 0.017, 0.043), "Milk"),
-            ("Spark", (0.047, -0.090, -0.03), (0.018, 0.011, 0.02), "Buttercream"),
+            ("Cream eye", (0, 0, 0), (0.178, 0.080, 0.187), "Milk"),
+            (
+                "Hazel iris",
+                (-0.017 * s, -0.055, 0.022),
+                (0.117, 0.054, 0.147),
+                "Warm iris",
+            ),
+            (
+                "Soft pupil",
+                (-0.021 * s, -0.082, 0.034),
+                (0.089, 0.043, 0.119),
+                "Chocolate",
+            ),
+            (
+                "Catchlight",
+                (-0.021 * s - 0.032, -0.118, 0.089),
+                (0.029, 0.011, 0.031),
+                "Milk",
+            ),
+            (
+                "Lower glint",
+                (-0.021 * s + 0.034, -0.117, 0.003),
+                (0.011, 0.006, 0.012),
+                "Buttercream",
+            ),
         ]:
             ball(
                 label,
@@ -256,7 +501,7 @@ def character():
                 orient=rotation,
             )
         # Decals curve around the cheek so they read at either three-quarter angle.
-        x, z = s * 0.489, 0.986
+        x, z = s * 0.509, HEAD.z + 0.040
         yaw = math.radians(s * 36)
         rot = Euler((0, 0, yaw)).to_matrix()
         ball(
@@ -279,7 +524,7 @@ def character():
                 seg=12,
                 rings=8,
             )
-        x, z = s * 0.111, 1.069
+        x, z = s * 0.105, HEAD.z + 0.102
         ball(
             "Nostril",
             (x, face_y(x, z) - 0.003, z),
@@ -287,23 +532,16 @@ def character():
             "Watercress",
             "Head",
         )
-        for x, y, r in [(0.30, 0.48, 0.079), (0.19, 0.62, 0.051), (0.405, 0.36, 0.046)]:
-            h = 0.52 + 0.47 * math.sqrt(
-                max(0, 1 - (x / 0.56) ** 2 - ((y - 0.13) / 0.59) ** 2)
-            )
-            ball(
-                "Dapple",
-                (s * x, y, h - 0.012),
-                (r, r * 0.8, 0.029),
-                "Watercress",
-                "Body",
-            )
     smile = []
     for i in range(29):
         t = i / 14 - 1
         x, z = (
             0.36 * t,
-            0.956 + 0.052 * abs(t) ** 2.4 + 0.010 * math.cos(t * math.pi * 1.6),
+            HEAD.z
+            - 0.004
+            + 0.026 * t**3
+            + 0.052 * abs(t) ** 2.4
+            + 0.010 * math.cos(t * math.pi * 1.6),
         )
         smile.append((x, face_y(x, z) - 0.009, z))
     tube(
@@ -324,12 +562,12 @@ def wardrobe():
         for i in range(64):
             a = TAU * i / 64
             bib = max(0, 1 - abs(math.atan2(math.sin(a), math.cos(a))) / 1.05)
-            z = 0.743 - 0.080 * t - 0.28 * bib * t
-            ry = 0.562 + 0.062 * math.sin(t * math.pi) + 0.052 * t
+            z = 1.17 - 0.054 * t - 0.234 * bib * t
+            ry = 0.282 + 0.058 * math.sin(t * math.pi) + 0.096 * t
             verts.append(
                 (
-                    (0.571 + 0.025 * math.sin(t * math.pi)) * math.sin(a),
-                    0.023 - ry * math.cos(a),
+                    (0.34 + 0.036 * t + 0.018 * math.sin(t * math.pi)) * math.sin(a),
+                    -0.016 - ry * math.cos(a),
                     z,
                 )
             )
@@ -338,18 +576,44 @@ def wardrobe():
             if j < 6:
                 faces.append((b, b + 64, c + 64, c))
     surface("Folded berry kerchief", verts, faces, "Persimmon", "Body", part)
+    # Sew Eddy's initial along the curved front of the bib. Ring indices
+    # follow the cloth from neck to hem and columns wrap across its center.
+    for stroke in [
+        [(2, 1), (2, 0), (2, -1), (3, -1), (4, -1), (4, 0), (4, 1)],
+        [(3, -1), (3, 0), (3, 0.75)],
+    ]:
+        centers = []
+        for row, col in stroke:
+            i = math.floor(col)
+            left = Vector(verts[64 * row + i % 64])
+            right = Vector(verts[64 * row + (i + 1) % 64])
+            centers.append(left.lerp(right, col - i) + Vector((0, -0.010, 0)))
+        tube(
+            "Eddy embroidery",
+            centers,
+            [0.009] * len(centers),
+            "Buttercream",
+            "Body",
+            part,
+            8,
+        )
     for j in [1, 5]:
         seam = verts[64 * j : 64 * (j + 1)]
         seam = seam + [seam[0]]
         tube("Cream piping", seam, [0.011] * len(seam), "Buttercream", "Body", part, 8)
     ball(
-        "Kerchief knot", (0.52, 0.02, 0.695), (0.11, 0.115, 0.096), "Rose", "Body", part
+        "Kerchief knot",
+        (0.329, 0.02, 1.135),
+        (0.11, 0.115, 0.096),
+        "Rose",
+        "Body",
+        part,
     )
     for i in range(2):
         rot = Euler((0, 0.48 if i else -0.50, 0)).to_matrix()
         ball(
             "Tie end",
-            (0.57 + i * 0.073, 0.045, 0.61 + i * 0.04),
+            (0.36 + i * 0.057, 0.045, 1.04 + i * 0.03),
             (0.057, 0.066, 0.14),
             "Persimmon",
             "Body",
@@ -359,7 +623,7 @@ def wardrobe():
     part = "Wear_beret"
     # A notched lily pad, with radiating veins and a small waterlily.
     rot = Euler((0.04, -0.13, -0.12)).to_matrix()
-    center = Vector((-0.05, 0.024, 1.351))
+    center = HEAD + Vector((-0.074, 0.158, 0.394))
 
     def leaf(r, a):
         notch = max(
@@ -551,6 +815,11 @@ def animate(rig):
             blink = max(0, 1 - abs(t - 0.73) / 0.055) if clip == "idle" else 0
             breath = 0.024 * pulse if clip in ("idle", "sleep") else 0
             pb["Body"].location = (0, 0, 0)
+            rotate(
+                "Sprig",
+                x=-9 * walk - 8 * stretch + 6 * compress,
+                y=5 * pulse + 7 * greet,
+            )
             rotate("Body", x=-4 * walk + 4 * compress + 3 * snooze)
             rotate(
                 "Head",
@@ -566,16 +835,16 @@ def animate(rig):
                 )
                 rotate(
                     "HindUpper." + side,
-                    x=42 * stretch + 19 * walk - 17 * compress - 9 * snooze,
+                    x=42 * stretch + 19 * walk - 17 * compress - 32 * snooze,
                     y=s * 4 * greet,
                 )
                 rotate(
                     "HindLower." + side,
-                    x=-78 * stretch - 39 * walk + 32 * compress + 17 * snooze,
+                    x=-78 * stretch - 39 * walk + 32 * compress + 62 * snooze,
                 )
                 rotate(
                     "HindFoot." + side,
-                    x=41 * stretch + 19 * walk - 17 * compress - 9 * snooze,
+                    x=41 * stretch + 19 * walk - 17 * compress - 32 * snooze,
                 )
                 rotate(
                     "FrontUpper." + side,
@@ -638,6 +907,8 @@ def build_frog():
     character()
     wardrobe()
     rig = make_rig()
+    rig["characterName"] = "Eddy"
+    rig["pronouns"] = "he/him"
     collision(rig)
     animate(rig)
     for track in rig.animation_data.nla_tracks:
@@ -665,7 +936,7 @@ def build_frog():
             space.region_3d.view_rotation = Vector((-0.36, 1, -0.45)).to_track_quat(
                 "-Z", "Y"
             )
-            space.region_3d.view_location = (0, 0, 0.72)
+            space.region_3d.view_location = (0, 0, 1.07)
             space.region_3d.view_distance = 3.7
             space.overlay.show_overlays = False
             space.shading.color_type = "MATERIAL"

@@ -28,7 +28,7 @@ import {
 import { catalog, catalogFor, roadmap, spots, labels, near, objective, verb } from '../world.mjs';
 import Workbench from './Workbench';
 import { useTravel } from './useTravel';
-import { experienceFor, frogName, pondConnected } from '../experience.mjs';
+import { experienceFor, PLAYER_NAME, pondConnected } from '../experience.mjs';
 import Keepsakes from './Keepsakes';
 import PondLetter from './PondLetter';
 import { useGameAudio } from './useGameAudio';
@@ -39,7 +39,6 @@ const WorldScene = dynamic(() => import('./WorldScene'), {
 });
 const locationName = { cottage: 'hearthside cottage', pond: 'little lantern pond' };
 const tabs = {
-  name: 'name your wittle fwend',
   connect: 'a little help from Claude',
   journal: 'field journal',
   pockets: 'my pockets',
@@ -204,7 +203,7 @@ function Login({ preview, onEnter, error, setError }) {
       <div
         className="loginArt"
         role="img"
-        aria-label="mint frog asleep on a berry quilt beside a pond window"
+        aria-label="Eddy asleep on his berry quilt beside a pond window"
       />
       <form className="loginCard" onSubmit={submit}>
         <div className="imprint">
@@ -215,7 +214,7 @@ function Login({ preview, onEnter, error, setError }) {
           <br />
           pond
         </h1>
-        <p>{dev ? 'open your testing cottage' : 'your frog is home.'}</p>
+        <p>{dev ? 'open your testing cottage' : `${PLAYER_NAME} is home. He saved you a spot.`}</p>
         {dev && !preview && (
           <label>
             email
@@ -277,7 +276,6 @@ export default function Game() {
     (id) => setPanelState(experience.panels.includes(id) ? id : ''),
     [experience],
   );
-  const [draftName, setDraftName] = useState('');
   const lock = useRef(false),
     writes = useRef(Promise.resolve()),
     interacting = useRef(false),
@@ -311,7 +309,7 @@ export default function Game() {
       if (serial !== generation.current) return;
       if (
         experienceFor(data.role).recoverPet &&
-        (data.world.legacy?.stage !== 'hatched' || !frogName(data.world))
+        data.world.legacy?.stage !== 'hatched'
       ) {
         let local = null;
         try {
@@ -413,9 +411,7 @@ export default function Game() {
   useEffect(() => {
     if (!panel) return;
     lastFocus.current = document.activeElement;
-    const focusTarget =
-      panel === 'name' ? drawerRef.current?.querySelector('input') : drawerRef.current;
-    focusTarget?.focus();
+    drawerRef.current?.focus();
     return () => lastFocus.current?.focus?.();
   }, [panel]);
   const act = useCallback(
@@ -461,15 +457,7 @@ export default function Game() {
     },
     [update, setPanel],
   );
-  const allowMotion = useCallback(() => {
-    if (!current.current) return false;
-    if (experience.nameBeforeMoving && !frogName(current.current)) {
-      setPanel('name');
-      return false;
-    }
-    return true;
-  }, [experience, setPanel]);
-  const travel = useTravel({ world, current, act, allowMotion, panel });
+  const travel = useTravel({ world, current, act, panel });
   const walk = (pos) => {
     setSelected(null);
     travel.travelTo(pos);
@@ -619,15 +607,11 @@ export default function Game() {
           <span className="rule" />
           {world.area === 'cottage' ? 'at home' : 'in the garden'}
         </div>
-        {experience.showDetails && (
-          <>
-            <h1>{title}</h1>
-            <div className="frogName">
-              <span className="levelDot" />
-              {frogName(world) || 'little frog'} <span>·</span> lv. {world.level}
-            </div>
-          </>
-        )}
+        {experience.showDetails && <h1>{title}</h1>}
+        <div className="frogName">
+          <span className="levelDot" />
+          {PLAYER_NAME}{experience.showDetails && <> <span>·</span> lv. {world.level}</>}
+        </div>
       </div>
       {unread && experience.showDetails && world.area === 'cottage' && (
         <button className="mailNotice" onClick={() => choose('mail')}>
@@ -710,34 +694,6 @@ export default function Game() {
                 <X size={20} />
               </button>
             </header>
-            {panel === 'name' && (
-              <form
-                onSubmit={async (e) => {
-                  e.preventDefault();
-                  const r = await act({ type: 'name', name: draftName });
-                  if (r) {
-                    setDraftName('');
-                    setPanel('');
-                  }
-                }}
-              >
-                <Image className="namingPortrait" src="/game/frog-portrait.webp" width={124} height={124} alt="" />
-                <label>
-                  frog name
-                  <input
-                    autoFocus
-                    maxLength={40}
-                    required
-                    value={draftName}
-                    onChange={(e) => setDraftName(e.target.value)}
-                  />
-                </label>
-                <button className="primary" disabled={busy || !draftName.trim()}>
-                  that’s your name!
-                </button>
-                {error && <p role="alert">{error}</p>}
-              </form>
-            )}
             {panel === 'connect' && (
               <>
                 {pondConnected(world) ? (
@@ -755,7 +711,7 @@ export default function Game() {
                 <div
                   className="journalArt"
                   role="img"
-                  aria-label="the frog resting in its cottage"
+                  aria-label="Eddy resting in his cottage"
                 />
                 <h3>the first lily</h3>
                 <p>{objective(world, now)}</p>
@@ -861,7 +817,7 @@ export default function Game() {
                 </fieldset>
                 <p>
                   <CircleHelp size={17} /> tap the floor or hold WASD / arrows to walk. on
-                  touchscreens, hold your frog and drag to steer. flick up and back to your
+                  touchscreens, hold Eddy and drag to steer. flick up and back to your
                   steering finger’s previous spot to jump. on a keyboard, press space. choose a map
                   pin to approach it, then press E or tap the action.
                 </p>

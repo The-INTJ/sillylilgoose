@@ -37,11 +37,11 @@ function initial() {
     lastSave: 0,
   };
 }
-export function useTravel({ world, current, act, allowMotion, panel }) {
+export function useTravel({ world, current, act, panel }) {
   const driver = useRef(null),
     latest = useRef(null);
   if (!driver.current) driver.current = initial();
-  latest.current = { act, allowMotion, panel };
+  latest.current = { act, panel };
   const [nearPos, setNearPos] = useState(null);
   const reset = useCallback(() => {
     driver.current = initial();
@@ -68,7 +68,7 @@ export function useTravel({ world, current, act, allowMotion, panel }) {
   }, [reset]);
   const start = useCallback(() => {
     const w = current.current;
-    if (!w || !latest.current.allowMotion()) return null;
+    if (!w) return null;
     const d = driver.current;
     if (!d.active || w.area !== d.area) {
       d.active = true;

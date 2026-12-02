@@ -42,10 +42,10 @@ sc.camera = cam
 cam.data.type = "ORTHO"
 body = bpy.data.objects["Frog"]
 for name, center, width in [
-    ("frog-portrait", (0, 0, 0.71), 2.28),
-    ("kerchief", (0, 0, 0.56), 1.64),
-    ("beret", (0, 0.02, 1.37), 1.18),
-    ("outfit", (0, 0, 0.71), 2.28),
+    ("frog-portrait", (0, 0, 1.04), 2.62),
+    ("kerchief", (0, 0, 1.04), 1.12),
+    ("beret", (0, 0.06, 1.89), 1.18),
+    ("outfit", (0, 0, 1.04), 2.62),
 ]:
     body.hide_render = name not in ("frog-portrait", "outfit")
     for item in ("kerchief", "beret"):

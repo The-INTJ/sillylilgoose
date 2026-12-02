@@ -1,7 +1,7 @@
 import { createHash, timingSafeEqual, createHmac } from 'node:crypto';
 import {
   freshWorld,
-  fitToMap,
+  restoreWorld,
   applyAction,
   catalogFor,
   setPrices,
@@ -16,7 +16,7 @@ import {
   objective,
 } from '../world.mjs';
 import { transact, verifyToken, legacyPet, localPreview } from './store.mjs';
-import { frogName, experienceFor, pondConnected } from '../experience.mjs';
+import { pondConnected } from '../experience.mjs';
 
 const digest = (x) => createHash('sha256').update(x).digest('hex');
 const equals = (a, b) =>
@@ -130,7 +130,7 @@ async function body(req) {
   return obj;
 }
 async function readWorld(tx, key) {
-  return fitToMap((await tx.get(key)) ?? freshWorld());
+  return restoreWorld((await tx.get(key)) ?? freshWorld());
 }
 const safeInt = (x, max) => Number.isSafeInteger(x) && x >= 0 && x <= max;
 const cleanText = (x, n) => typeof x === 'string' && x.trim().length > 0 && x.length <= n;
@@ -336,7 +336,7 @@ export async function handle(req, parts) {
     }
     if (topic === 'migration') {
       const existing = await transact((tx) => tx.get(key));
-      if (existing?.legacy?.stage === 'hatched' && frogName(existing))
+      if (existing?.legacy?.stage === 'hatched')
         return reply({ imported: false }, topic);
       const fallback = recover(b.local);
       let old;
@@ -354,14 +354,9 @@ export async function handle(req, parts) {
       return reply(
         await transact(async (tx) => {
           const w = await readWorld(tx, key);
-          if (
-            w.legacy &&
-            ((w.legacy.stage === 'hatched' && (frogName(w) || !pet.petName)) ||
-              pet.stage !== 'hatched')
-          )
+          if (w.legacy && (w.legacy.stage === 'hatched' || pet.stage !== 'hatched'))
             return { imported: false };
           w.legacy = pet;
-          w.petName = pet.petName || w.petName;
           w.ownerName = pet.ownerName;
           w.revision++;
           tx.set(key, w);
@@ -429,8 +424,6 @@ export async function handle(req, parts) {
         await transact(async (tx) => {
           const w = await readWorld(tx, key);
           requireThat(b.revision === w.revision, 'world changed, refresh before trying again', 409);
-          if (experienceFor(role).nameBeforeMoving && ['walk', 'move', 'jump'].includes(b.type))
-            requireThat(frogName(w), 'name your wittle fwend', 409);
           const result = applyAction(w, b);
           tx.set(key, result.world);
           return result;

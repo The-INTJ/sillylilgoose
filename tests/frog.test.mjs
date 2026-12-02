@@ -16,6 +16,10 @@ test('shipped frog skin, clothes and collision hulls follow the playable rig', a
   assert.deepEqual(asset.animations.map((a) => a.name).sort(), [...frogPoses].sort());
   const { model, colliders, clothes } = createFrog(asset.scene);
   const body = model.getObjectByName('Frog');
+  const identity = model.getObjectByName('PondFrogRig').userData;
+  assert.equal(identity.characterName, 'Eddy');
+  assert.equal(identity.pronouns, 'he/him');
+  assert.ok(model.getObjectByName('Sprig').isBone);
   const wardrobe = catalog
     .filter((item) => item.wearable)
     .map((item) => item.id)

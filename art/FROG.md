@@ -1,6 +1,6 @@
-# Pond frog
+# Eddy the pond frog
 
-Open [Pond Frog.blend](<Pond Frog.blend>) to pose the player. The [game model](../public/game/frog.glb) uses the same skeleton and materials. The [dressed render](<Pond Frog.webp>) shows both unlockables.
+Open [Pond Frog.blend](<Pond Frog.blend>) to pose Eddy. He is the mint tree frog who lives in the cottage. He starts in rolled linen sleeves, pond-blue short overalls and a small day pack. A two-leaf sprout sways when he hops. His berry kerchief carries his embroidered initial. The [game model](../public/game/frog.glb) uses the same skeleton and materials. The [dressed render](<Pond Frog.webp>) shows both unlockables.
 
 ## Rig and playback
 
@@ -17,7 +17,7 @@ Select PondFrogRig, enable viewport overlays and enter Pose Mode. Mute the idle 
 | wake | Open the eyes and rise |
 | nuzzle | Dip and turn the head |
 
-The eight actions are available in the NLA Editor. Enable one track at a time. The game controller supplies horizontal travel and jump height. The baked walk cycle supplies its own low hop. Ground steering sweeps the turning radius of the resting toes. Mobile touch steering projects the per-bone convex hulls around the current pose, including equipped garments. The Pose colliders collection is hidden in the authoring viewport.
+The eight actions are available in the NLA Editor. Enable one track at a time. The game controller supplies horizontal travel and jump height. The baked walk cycle supplies its own low hop. Ground steering sweeps the turning radius of his standing silhouette. Mobile touch steering projects the per-bone convex hulls around the current pose, including equipped garments. The Pose colliders collection is hidden in the authoring viewport.
 
 ## Clothes and sound
 

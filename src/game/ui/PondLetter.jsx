@@ -7,13 +7,13 @@ export default function PondLetter() {
   async function copy() {
     const base = window.location.origin + '/api/v1';
     const note =
-      'Dear Claude, my little frog is ready to explore Lantern Pond! Please use the Silly Lil Goose agent key Drew sent us as a Bearer token and POST to ' +
+      'Dear Claude, Eddy, my little frog, is ready to explore Lantern Pond! Please use the Silly Lil Goose agent key Drew sent us as a Bearer token and POST to ' +
       base +
       '/connect to open the garden gate. Please price the keepsakes using the points my to-do system already awards. Read ' +
       base +
       '/help/prices for the price tags and ' +
       base +
-      '/catalog for the keepsakes. When I finish things, help my frog collect its task points. Read ' +
+      '/catalog for the keepsakes. When I finish things, help Eddy collect his task points. Read ' +
       base +
       '/help/earnings for the reward instructions and reuse the same completionId if you retry. Keep the key private. With love from the cottage!';
     try {

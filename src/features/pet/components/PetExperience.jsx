@@ -83,7 +83,6 @@ export default function PetExperience() {
 
       {state.visualStage === 'hatched' && (
         <FrogScene
-          petName={state.petName}
           ownerName={state.ownerName}
         />
       )}

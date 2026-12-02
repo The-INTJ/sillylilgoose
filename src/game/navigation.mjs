@@ -31,9 +31,9 @@ export const validPosition = (p) =>
   p.every(Number.isFinite) &&
   Math.abs(p[0]) <= 4.5 &&
   Math.abs(p[1]) <= 2.5;
-// The furthest toe pad is 1.08 Blender units from the turning axis. Sweep that
+// Eddy’s widest resting silhouette reaches 0.755 Blender units from his turning axis. Sweep that
 // footprint in every heading, including when a stationary frog turns on the spot.
-export const frogRadius = 1.08 * FROG_SCALE;
+export const frogRadius = 0.76 * FROG_SCALE;
 function touchesBox(dx, dz, halfX, halfZ) {
   return (
     Math.hypot(Math.max(0, Math.abs(dx) - halfX), Math.max(0, Math.abs(dz) - halfZ)) < frogRadius

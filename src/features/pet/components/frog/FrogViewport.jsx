@@ -27,7 +27,7 @@ function FrogModel({ activeMode, prefersReducedMotion }) {
       action.fadeOut(0.1);
     };
   }, [actions, activeMode, prefersReducedMotion]);
-  return <primitive object={model} position={[0, -0.74, 0]} rotation={[0, 0.5, 0]} />;
+  return <primitive object={model} position={[0, -1.02, 0]} rotation={[0, 0.5, 0]} />;
 }
 
 export default function FrogViewport(props) {
@@ -35,7 +35,7 @@ export default function FrogViewport(props) {
     <span className={styles.frogViewport} aria-hidden="true">
       <Canvas
         className={styles.frogCanvas}
-        camera={{ position: [0, 0.94, 4.25], fov: 29 }}
+        camera={{ position: [0, 0.94, 4.9], fov: 29 }}
         dpr={[1, 1.5]}
         frameloop={props.prefersReducedMotion ? 'demand' : 'always'}
         gl={{ alpha: true, antialias: true }}

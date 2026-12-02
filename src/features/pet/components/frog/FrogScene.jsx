@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Image from 'next/image';
+import { PLAYER_NAME } from '@/game/experience.mjs';
 import styles from './FrogScene.module.scss';
 import PetMessageRotator from '../PetMessageRotator';
 
@@ -105,7 +106,7 @@ function FrogArt() {
   );
 }
 
-export default function FrogScene({ petName, ownerName }) {
+export default function FrogScene({ ownerName }) {
   const [frog, setFrog] = useState(INITIAL_FROG_STATE);
   const [isExcited, setIsExcited] = useState(false);
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
@@ -230,7 +231,7 @@ export default function FrogScene({ petName, ownerName }) {
 
   return (
     <div className={styles.scene}>
-      <div className={styles.nameTag}>{petName ?? 'little frog'}</div>
+      <div className={styles.nameTag}>{PLAYER_NAME}</div>
 
       <div className={styles.stage}>
         <div className={styles.stageGlow} aria-hidden="true" />
@@ -248,7 +249,7 @@ export default function FrogScene({ petName, ownerName }) {
               FACING_CLASS[renderedFrog.facing],
             )}
             onClick={handleDelight}
-            aria-label={`Play with ${petName ?? 'your frog'}`}
+            aria-label={`Play with ${PLAYER_NAME}`}
           >
             <span className={cx(styles.pose, MODE_CLASS[activeMode])}>
               <span className={styles.shadow} aria-hidden="true" />

@@ -129,11 +129,7 @@ try {
       await expect(page.getByRole('button', { name: 'journal', exact: true })).toHaveCount(0);
       await page.keyboard.press('j');
       await expect(page.getByRole('dialog')).toHaveCount(0);
-      await page.keyboard.press('ArrowRight');
-      await expect(page.getByRole('dialog', { name: 'name your wittle fwend' })).toBeVisible();
-      await page.getByLabel('frog name').fill('Pebble');
-      await page.getByRole('button', { name: 'that’s your name!' }).click();
-      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await expect(page.getByText('Eddy', { exact: true })).toBeVisible();
       await page.keyboard.down('ArrowRight');
       await page.waitForTimeout(550);
       await page.keyboard.press('Space');
@@ -153,7 +149,7 @@ try {
       await interact(page, 'upstairs', 'look upstairs');
       await expect(
         page.getByText(
-          'Pebble would love an upstairs...will need a lot of things to build that though!',
+          'Eddy would love an upstairs...will need a lot of things to build that though!',
         ),
       ).toBeVisible();
       await visit(page, 'doorway');

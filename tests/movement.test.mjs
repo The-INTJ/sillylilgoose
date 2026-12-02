@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { applyAction, freshWorld, spots } from '../src/game/world.mjs';
+import { applyAction, freshWorld, restoreWorld, spots } from '../src/game/world.mjs';
 import {
   WALK_SPEED,
   clearSegment,
@@ -10,7 +10,7 @@ import {
   sampleJump,
   jumpDuration,
 } from '../src/game/navigation.mjs';
-import { frogName, experienceFor, pondConnected } from '../src/game/experience.mjs';
+import { experienceFor, pondConnected } from '../src/game/experience.mjs';
 
 test('continuous diagonal speed is frame-independent and checkpoints preserve the path', () => {
   for (const fps of [30, 60, 120]) {
@@ -41,20 +41,19 @@ test('jump winds up, rises, falls and lands exactly at ground level', () => {
   assert.equal(sampleJump(0.83, 0.78, 0.03).pose, 'airborne');
   assert.equal(sampleJump(0.83, 0.03, 0.78).height, 0);
 });
-test('existing names, genuine old receipts and experience permissions survive the upgrade', () => {
+test('Eddy keeps legacy history, receipts and permissions on existing saves', () => {
   const w = freshWorld();
-  assert.equal(frogName(w), '');
-  assert.equal(frogName({ ...w, petName: 'little dragon' }), '');
+  assert.equal(w.petName, 'Eddy');
   assert.equal(pondConnected(w), false);
-  assert.equal(frogName({ ...w, legacy: { petName: 'Clover' } }), 'Clover');
-  assert.equal(frogName({ ...w, petName: 'little dragon', nameChosen: true }), 'little dragon');
+  for (const petName of ['little dragon', 'little frog', 'Mint']) {
+    const saved = { ...w, petName, nameChosen: true, balance: 12, legacy: { petName: 'Clover' } };
+    assert.deepEqual(restoreWorld(saved), { ...saved, petName: 'Eddy' });
+  }
   assert.equal(pondConnected({ ...w, latestAward: { id: 'old' } }), true);
   assert.ok(!experienceFor('player').panels.includes('journal'));
   assert.ok(experienceFor('tester').panels.includes('journal'));
-  const named = applyAction(w, { type: 'name', name: '  Mint  ' }).world;
-  assert.equal(frogName(named), 'Mint');
-  assert.throws(() => applyAction(named, { type: 'name', name: 'New' }), /already has a name/);
-  const door = { ...named, pos: spots.cottage.door };
+  assert.throws(() => applyAction(w, { type: 'name', name: 'New' }), /His name is Eddy/);
+  const door = { ...w, pos: spots.cottage.door };
   assert.throws(() => applyAction(door, { type: 'interact', target: 'door' }), /connect Claude/);
   assert.equal(
     applyAction({ ...door, agentConnected: true }, { type: 'interact', target: 'door' }).world.area,

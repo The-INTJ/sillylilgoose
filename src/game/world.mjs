@@ -2,7 +2,7 @@ import { ambientActors } from './ambient.mjs';
 import pondGates from './pond-gates.json' with { type: 'json' };
 import { clearSegment, pathTo, validPosition, walkable } from './navigation.mjs';
 export { pathTo, walkable } from './navigation.mjs';
-import { frogName, pondConnected } from './experience.mjs';
+import { PLAYER_NAME, pondConnected } from './experience.mjs';
 export const catalog = [
   {
     id: 'quilt',
@@ -182,7 +182,7 @@ export function requireThat(condition, message, status) {
 export function freshWorld() {
   return {
     version: 1,
-    petName: 'little frog',
+    petName: PLAYER_NAME,
     ownerName: null,
     legacy: null,
     area: 'cottage',
@@ -210,6 +210,11 @@ export function freshWorld() {
   };
 }
 export const near = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) <= 0.82;
+// Older saves and sandbox snapshots may carry a custom pet name. Keep the
+// original hatch record as history while giving the playable frog his own identity.
+export function restoreWorld(saved) {
+  return fitToMap(saved.petName === PLAYER_NAME ? saved : { ...saved, petName: PLAYER_NAME });
+}
 export function fitToMap(w) {
   if (walkable(w.area, ...w.pos, w.collisions)) return w;
   const nearest = Object.values(spots[w.area]).reduce((a, b) =>
@@ -279,7 +284,7 @@ function interact(s, target, now, option) {
       return '...so cozy...';
     case 'upstairs':
       return (
-        (frogName(s) || 'little frog') +
+        PLAYER_NAME +
         ' would love an upstairs...will need a lot of things to build that though!'
       );
     case 'hearth': {
@@ -348,7 +353,7 @@ function interact(s, target, now, option) {
 }
 function actionSound(before, cmd, now) {
   if (cmd.type === 'decorate') return cmd.show ? 'equip' : 'pack';
-  if (cmd.type === 'buy' || cmd.type === 'name') return cmd.type;
+  if (cmd.type === 'buy') return cmd.type;
   if (cmd.type !== 'interact') return null;
   switch (cmd.target) {
     case 'hearth': {
@@ -388,17 +393,8 @@ export function applyAction(world, cmd, now = Date.now()) {
   let message = '',
     path = [];
   switch (cmd.type) {
-    case 'name': {
-      requireThat(!frogName(s), 'your frog already has a name', 409);
-      requireThat(
-        typeof cmd.name === 'string' && cmd.name.trim().length > 0 && cmd.name.trim().length <= 40,
-        'choose a name between 1 and 40 characters',
-      );
-      s.petName = cmd.name.trim();
-      s.nameChosen = true;
-      message = 'that’s me!';
-      break;
-    }
+    case 'name':
+      throw new Problem(`His name is ${PLAYER_NAME}.`, 409);
     case 'jump':
       s.pose = 'idle';
       message = 'hop!';
@@ -630,7 +626,7 @@ export function devAction(s, cmd, snapshot, now) {
     case 'restore':
       requireThat(snapshot, 'save a snapshot first', 409);
       return {
-        world: fitToMap({ ...structuredClone(snapshot), revision: s.revision + 1, events: [] }),
+        world: restoreWorld({ ...structuredClone(snapshot), revision: s.revision + 1, events: [] }),
         message: 'snapshot restored',
       };
     case 'preset':
