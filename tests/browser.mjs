@@ -38,8 +38,13 @@ async function interact(page, target, action) {
   await visit(page, target);
   const button = page.getByRole('button', { name: new RegExp('^' + action + '(?: E)?$', 'i') });
   await expect(button).toBeEnabled({ timeout: 12000 });
-  await button.click();
-  await expect(page.locator('.interact')).toBeEnabled();
+  const [ack] = await Promise.all([
+    page.waitForResponse(
+      (r) => r.url().endsWith('/api/v1/play') && r.request().postDataJSON()?.type === 'interact',
+    ),
+    button.click(),
+  ]);
+  assert.ok(ack.ok(), action + ' failed: ' + (await ack.text()));
 }
 async function quest(page) {
   await interact(page, 'doorway', 'visit pond');

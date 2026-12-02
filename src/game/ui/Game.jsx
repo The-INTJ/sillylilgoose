@@ -244,6 +244,8 @@ export default function Game() {
   );
   const [draftName, setDraftName] = useState('');
   const lock = useRef(false),
+    writes = useRef(Promise.resolve()),
+    interacting = useRef(false),
     current = useRef(null),
     generation = useRef(0),
     drawerRef = useRef(null),
@@ -373,37 +375,45 @@ export default function Game() {
     return () => lastFocus.current?.focus?.();
   }, [panel]);
   const act = useCallback(
-    async (cmd) => {
-      if (lock.current || !current.current) return;
-      lock.current = true;
-      setBusy(true);
-      setError('');
-      try {
-        const send = () => api('play', { ...cmd, revision: current.current.revision });
-        let r;
+    (cmd) => {
+      const session = generation.current;
+      const execute = async () => {
+        if (session !== generation.current || !current.current) return;
+        lock.current = true;
+        if (cmd.type !== 'move') setBusy(true);
+        setError('');
         try {
-          r = await send();
-        } catch (e) {
-          if (cmd.type !== 'move' || e.status !== 409) throw e;
-          update((await api('world')).world);
-          r = await send();
-        }
-        update(r.world);
-        if (!['walk', 'move'].includes(cmd.type)) setSpeech(r.message);
-        if (cmd.target === 'door' && cmd.type === 'interact') setSelected(null);
-        if (cmd.target === 'mail' && cmd.type === 'interact') setPanel('mail');
-        return r;
-      } catch (e) {
-        setError(e.message);
-        if (e.status === 409) {
+          const send = () => api('play', { ...cmd, revision: current.current.revision });
+          let r;
           try {
+            r = await send();
+          } catch (e) {
+            if (cmd.type !== 'move' || e.status !== 409) throw e;
             update((await api('world')).world);
-          } catch {}
+            r = await send();
+          }
+          if (session !== generation.current) return;
+          update(r.world);
+          if (!['walk', 'move'].includes(cmd.type)) setSpeech(r.message);
+          if (cmd.target === 'door' && cmd.type === 'interact') setSelected(null);
+          if (cmd.target === 'mail' && cmd.type === 'interact') setPanel('mail');
+          return r;
+        } catch (e) {
+          if (session !== generation.current) return;
+          setError(e.message);
+          if (e.status === 409) {
+            try {
+              update((await api('world')).world);
+            } catch {}
+          }
+        } finally {
+          lock.current = false;
+          if (cmd.type !== 'move') setBusy(false);
         }
-      } finally {
-        lock.current = false;
-        setBusy(false);
-      }
+      };
+      const result = writes.current.then(execute);
+      writes.current = result.catch(() => {});
+      return result;
     },
     [update, setPanel],
   );
@@ -440,18 +450,23 @@ export default function Game() {
       ? selected
       : closest;
   const interact = async () => {
-    if (!target) return;
-    travel.stop();
-    await travel.flush();
-    if (
-      target === 'door' &&
-      current.current.area === 'cottage' &&
-      !pondConnected(current.current)
-    ) {
-      setPanel('connect');
-      return;
+    if (!target || interacting.current) return;
+    interacting.current = true;
+    try {
+      travel.stop();
+      await travel.flush();
+      if (
+        target === 'door' &&
+        current.current.area === 'cottage' &&
+        !pondConnected(current.current)
+      ) {
+        setPanel('connect');
+        return;
+      }
+      await act({ type: 'interact', target });
+    } finally {
+      interacting.current = false;
     }
-    await act({ type: 'interact', target });
   };
   useEffect(() => {
     const key = (e) => {
