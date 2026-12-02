@@ -1,3 +1,4 @@
+import pondGates from './pond-gates.json' with { type: 'json' };
 import surfaces from './scene-surfaces.json' with { type: 'json' };
 export const WALK_SPEED = 3.35;
 export const JUMP = { gravity: 16, impulse: 5.65, takeoff: 0.1, landing: 0.17 };
@@ -29,6 +30,19 @@ export const validPosition = (p) =>
   p.every(Number.isFinite) &&
   Math.abs(p[0]) <= 4.5 &&
   Math.abs(p[1]) <= 2.5;
+// The outer posts span 2.76 units in the Blender model. Include room for the dragon's feet.
+const gateBounds = Object.values(pondGates).map(({ anchor, angle }) => ({
+  anchor,
+  cos: Math.cos((angle * Math.PI) / 180),
+  sin: Math.sin((angle * Math.PI) / 180),
+}));
+function touchesGate(x, z) {
+  return gateBounds.some(({ anchor, cos, sin }) => {
+    const dx = x - anchor[0],
+      dz = z - anchor[1];
+    return Math.abs(dx * cos + dz * sin) < 1.58 && Math.abs(dz * cos - dx * sin) < 0.25;
+  });
+}
 export function walkable(area, x, z, collisions = true) {
   if (!validPosition([x, z])) return false;
   if (!collisions) return true;
@@ -40,6 +54,7 @@ export function walkable(area, x, z, collisions = true) {
     return !(fireplace || bench || stool || stairs);
   }
   return (
+    !touchesGate(x, z) &&
     ((x - 2.7) / 2.15) ** 2 + ((z + 1.28) / 1.6) ** 2 >= 1 &&
     !(x > -3.65 && x < -1.15 && z < -1.13) &&
     !(x > 0.55 && x < 2.38 && z > 1.96)

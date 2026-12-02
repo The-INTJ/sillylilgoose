@@ -18,6 +18,7 @@ test('every place has a reachable approach and blocked destinations stay blocked
       assert.ok(pathTo(area, places.door, pos).every((p) => walkable(area, ...p)));
   }
   assert.equal(pathTo('pond', [-4.5, 0], [2.5, -1.5]), null);
+  assert.equal(walkable('pond', 4.3, 2.05), false);
   assert.equal(pathTo('cottage', [0, 0], [Infinity, 0]), null);
   assert.throws(
     () => devAction(freshWorld(), { type: 'interact', target: 'bench' }, null, 0),
