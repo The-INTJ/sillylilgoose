@@ -53,6 +53,50 @@ async function interact(page, target, action) {
   ]);
   assert.ok(ack.ok(), action + ' failed: ' + (await ack.text()));
 }
+async function decorate(page, mobile) {
+  const button = (name) => page.getByRole('button', { name, exact: true });
+  await button('decorate the room').click();
+  await button('select entry corner').click();
+  await button('honeywood chair').click();
+  await button('rotate').click();
+  if (!mobile) {
+    await page.getByLabel('seat fabric').selectOption('rose-linen');
+    await expect(page.getByRole('status').filter({ hasText: 'fabric changed' })).toBeVisible();
+  }
+  await page.getByLabel('move to', { exact: true }).selectOption('rug-side');
+  await button('move').click();
+  await expect(page.getByLabel('placement', { exact: true })).toHaveValue('rug-side');
+  if (!mobile) {
+    await button('select east window').click();
+    await button('potted sage').click();
+    await expect(page.getByRole('heading', { name: 'potted sage' })).toBeVisible();
+    await button('select hearth rug · left').click();
+    await button('evening lantern').click();
+    await expect(page.getByRole('heading', { name: 'evening lantern' })).toBeVisible();
+  }
+  await button('wall art').click();
+  await button('select above the workbench').click();
+  await button('water lily study').click();
+  await button('select east wall').click();
+  if (!mobile) {
+    await button('story shelf').click();
+    await expect(page.getByRole('heading', { name: 'story shelf' })).toBeVisible();
+  }
+  await button('wallpaper').click();
+  const paper = mobile ? 'buttercup ticking' : 'clover sprigs';
+  await button(paper).click();
+  await expect(button(paper)).toHaveAttribute('aria-pressed', 'true');
+  await capture(page, 'decorating-' + page.viewportSize().width);
+  await button('close panel').click();
+  await page.reload();
+  await button('decorate the room').click();
+  await page.getByLabel('placement', { exact: true }).selectOption('rug-side');
+  await expect(page.getByRole('heading', { name: 'honeywood chair' })).toBeVisible();
+  if (!mobile) await expect(page.getByLabel('seat fabric')).toHaveValue('rose-linen');
+  await button('put away').click();
+  await expect(button('honeywood chair')).toBeEnabled();
+  await button('close panel').click();
+}
 async function quest(page) {
   await interact(page, 'doorway', 'visit pond');
   await page.getByRole('button', { name: 'walk to lily pond' }).waitFor();
@@ -125,6 +169,7 @@ try {
     await expect(page.locator('canvas')).toBeVisible();
     await page.locator('canvas[data-pose="sleep"]').waitFor();
     await capture(page, 'cottage-' + page.viewportSize().width);
+    if (mobile) await decorate(page, true);
     if (!mobile) {
       await expect(page.getByRole('button', { name: 'journal', exact: true })).toHaveCount(0);
       await page.keyboard.press('j');
@@ -279,12 +324,18 @@ try {
             completionId: 'browser-award',
             points: 5,
             label: 'finished the sketch',
+            task: {
+              tags: ['creative', 'focus', 'home'],
+              minutes: 30,
+              completedAt: '2026-01-01T18:10:00-05:00',
+            },
           }),
         }).then((r) => r.json());
       assert.equal((await credit()).receipt.balance, 5);
       assert.equal((await credit()).receipt.balance, 5);
       await page.getByRole('button', { name: 'come inside' }).click();
       await expect(page.getByText('at home', { exact: true })).toBeVisible();
+      await decorate(page, false);
       await interact(page, 'letters', 'read letters');
       await expect(page.getByRole('heading', { name: 'finished the sketch' })).toBeVisible();
       await page.getByRole('button', { name: 'visit pond provisions' }).click();

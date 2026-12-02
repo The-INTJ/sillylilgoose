@@ -1,4 +1,7 @@
 import { ambientActors } from './ambient.mjs';
+import { arrange, available, furnishing, furnitureObstacles } from './house.mjs';
+import { Problem, requireThat } from './validation.mjs';
+export { Problem, requireThat } from './validation.mjs';
 import pondGates from './pond-gates.json' with { type: 'json' };
 import { clearSegment, pathTo, validPosition, walkable } from './navigation.mjs';
 export { pathTo, walkable } from './navigation.mjs';
@@ -146,15 +149,7 @@ export const labels = {
   water: 'lily pond',
   ...Object.fromEntries(Object.entries(pondGates).map(([id, gate]) => [id, gate.label])),
 };
-export class Problem extends Error {
-  constructor(message, status = 400) {
-    super(message);
-    this.status = status;
-  }
-}
-export function requireThat(condition, message, status) {
-  if (!condition) throw new Problem(message, status);
-}
+
 export function freshWorld() {
   return {
     version: 1,
@@ -187,7 +182,7 @@ export function freshWorld() {
 }
 export const near = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) <= 0.82;
 export function fitToMap(w) {
-  if (walkable(w.area, ...w.pos, w.collisions)) return w;
+  if (walkable(w.area, ...w.pos, w.collisions, furnitureObstacles(w))) return w;
   const nearest = Object.values(spots[w.area]).reduce((a, b) =>
     Math.hypot(a[0] - w.pos[0], a[1] - w.pos[1]) < Math.hypot(b[0] - w.pos[0], b[1] - w.pos[1])
       ? a
@@ -323,6 +318,7 @@ function interact(s, target, now, option) {
   }
 }
 function actionSound(before, cmd, now) {
+  if (cmd.type === 'arrange') return cmd.action === 'remove' ? 'pack' : 'equip';
   if (cmd.type === 'decorate') return cmd.show ? 'equip' : 'pack';
   if (cmd.type === 'buy' || cmd.type === 'name') return cmd.type;
   if (cmd.type !== 'interact') return null;
@@ -393,9 +389,10 @@ export function applyAction(world, cmd, now = Date.now()) {
         'position changed',
         409,
       );
+      const obstacles = furnitureObstacles(s);
       for (let i = 1; i < cmd.points.length; i++)
         requireThat(
-          clearSegment(s.area, cmd.points[i - 1], cmd.points[i], s.collisions),
+          clearSegment(s.area, cmd.points[i - 1], cmd.points[i], s.collisions, obstacles),
           'that path is blocked',
           409,
         );
@@ -413,7 +410,7 @@ export function applyAction(world, cmd, now = Date.now()) {
       break;
     case 'walk': {
       const dest = cmd.target ? spots[s.area][cmd.target] : cmd.pos;
-      path = pathTo(s.area, s.pos, dest, s.collisions);
+      path = pathTo(s.area, s.pos, dest, s.collisions, furnitureObstacles(s));
       requireThat(path, 'that spot is out of reach', 409);
       s.pos = [...dest];
       s.pose = 'idle';
@@ -433,6 +430,16 @@ export function applyAction(world, cmd, now = Date.now()) {
       s.revision++;
       return { world: s, message: '' };
     }
+    case 'arrange':
+      message = arrange(s, cmd);
+      if (['place', 'move'].includes(cmd.action) && spots[s.area]?.door) {
+        requireThat(
+          pathTo(s.area, s.pos, spots[s.area].door, true, furnitureObstacles(s)),
+          'leave a path to the doorway',
+          409,
+        );
+      }
+      break;
     case 'decorate': {
       const item = catalog.find((i) => i.id === cmd.item);
       requireThat(item && s.owned.includes(item.id), 'collect this keepsake first', 409);
@@ -536,6 +543,8 @@ export const devCommands = {
   ambience: '{"type":"ambience","target":"book"} (dragon, frog, fire or book)',
   prices: '{"type":"prices","prices":{"quilt":5,"frog":null}}',
   decorate: '{"type":"decorate","item":"quilt","show":true}',
+  arrange:
+    '{"type":"arrange","room":"ground/hearthside","action":"place","spot":"entry","item":"oak-chair"}',
   jump: '{"type":"jump"}',
   walk: '{"type":"walk","target":"door"} or supply pos [x,z]',
   interact:
@@ -566,7 +575,7 @@ export const dragonPoses = [
 ];
 export function devAction(s, cmd, snapshot, now) {
   requireThat(cmd && typeof cmd === 'object', 'a command object is required');
-  if (['walk', 'jump', 'interact', 'buy', 'decorate'].includes(cmd.type))
+  if (['walk', 'jump', 'interact', 'buy', 'decorate', 'arrange'].includes(cmd.type))
     return applyAction(s, cmd, now);
   if (cmd.type === 'prices')
     return { world: setPrices(s, cmd.prices), message: 'sandbox prices updated' };
@@ -642,7 +651,15 @@ export function devAction(s, cmd, snapshot, now) {
       );
       w.balance = cmd.value;
       break;
-    case 'unlock':
+    case 'unlock': {
+      const piece = furnishing(cmd.item);
+      if (piece) {
+        if (!available(w, piece)) {
+          w.house ??= {};
+          (w.house.unlocked ??= []).push(piece.id);
+        }
+        break;
+      }
       requireThat(
         catalog.some((i) => i.id === cmd.item),
         'unknown upgrade',
@@ -652,6 +669,7 @@ export function devAction(s, cmd, snapshot, now) {
         catalog.find((i) => i.id === cmd.item),
       );
       break;
+    }
     case 'toggle':
       requireThat(
         ['collisions', 'showGrid', 'hearthLit', 'agentConnected'].includes(cmd.key) &&

@@ -1,6 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { ambientActors } from '../ambient.mjs';
+import { houseCatalog } from '../house.mjs';
 import { pondConnected } from '../experience.mjs';
 import {
   catalog,
@@ -188,6 +189,18 @@ export default function Workbench({ world, run }) {
                 : 'display '
               : 'unlock '}
             {i.name}
+          </button>
+        ))}
+      </fieldset>
+      <fieldset>
+        <legend>house furnishings</legend>
+        {houseCatalog(world).map((item) => (
+          <button
+            key={item.id}
+            disabled={item.unlocked}
+            onClick={() => one('unlock', { item: item.id })}
+          >
+            {item.unlocked ? 'available' : 'unlock'} · {item.name}
           </button>
         ))}
       </fieldset>

@@ -8,6 +8,29 @@ Use Node 22, install with `npm ci`, and run `npm run preview`. Open **http://127
 
 Choose **developer login** and use `GOOSE_TEST_PASSWORD` from the private `.goose-preview/credentials.json` file. If already signed in, open settings and switch login. The wrench opens a separate sandbox with character controls, crop time, points, inventory, upgrades, collision, grid and Claude connection toggles, quest presets, save/restore, and a JSON script runner. Load **the first lily** to run the full quest and inspect its results. The local preview remembers the login and saves to the ignored `.goose-preview` directory.
 
+## Decorating the cottage
+
+Open **decorate the room** (the paint roller) in the cottage. Choose furniture or wall art, tap a marked spot in the room or pick its name, then choose a piece. There are twelve floor positions and three wall mounts. Walking paths go around placed furniture. Select a piece to turn it, move it, change an applicable finish, or put it away. Wallpaper applies to the whole room and can be reset to cottage cream. Unlocking a design gives you reusable copies. Changes save with the signed-in world. The testing workbench can unlock individual designs in its sandbox.
+
+Her agent can use the existing `POST /api/v1/earnings` call for both points and decorations. Include the task information that is known.
+
+```json
+{
+  "completionId": "watercolor-42",
+  "points": 5,
+  "label": "painted after dinner",
+  "task": {
+    "tags": ["creative", "focus"],
+    "minutes": 30,
+    "completedAt": "2026-12-02T19:15:00-05:00"
+  }
+}
+```
+
+This first completion unlocks a story shelf, clover wallpaper, rose seat fabric and an evening lantern. The receipt lists their IDs in `newlyUnlocked`. The local hour in `completedAt` determines evening eligibility, even when the agent reports it later. A home task unlocks potted sage and the third completion unlocks twilight wallpaper. Earlier earning receipts count toward quantity milestones. Tasks with no point award can send `points: 0` and task details. The original points-only format still works. Use the same completion ID and task data for retries. Read the `furnishings` array in `GET /api/v1/catalog` for the full rule list and current availability.
+
+New rooms register their scene area, stable floor/room ID, placement spots and wallpaper surface in [the house catalog](src/game/house.mjs). Layouts are stored per room and unlocks are shared across the house. Adding rooms requires no rewrite of existing saved layouts.
+
 ## Music and idle moments
 
 The cottage waltz and pond tune start after a click, tap or keypress. Settings remembers music volume, effects volume and mute on this device. The dragon’s paws follow its movement over wood or grass. Idle dragon, frog and lit-hearth moments recur after 30–45 visible seconds. The lavender book rises, turns and settles into its slot every three minutes in the cottage.

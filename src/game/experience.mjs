@@ -1,4 +1,4 @@
-const commonPanels = ['pockets', 'places', 'settings', 'shop', 'mail'];
+const commonPanels = ['pockets', 'places', 'settings', 'shop', 'mail', 'house'];
 const player = Object.freeze({
   panels: [...commonPanels, 'name', 'connect'],
   showBrand: false,

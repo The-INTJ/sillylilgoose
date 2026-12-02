@@ -17,6 +17,8 @@ import {
 } from '../world.mjs';
 import { transact, verifyToken, legacyPet, localPreview } from './store.mjs';
 import { dragonName, experienceFor, pondConnected } from '../experience.mjs';
+import { awardHouseRewards, houseCatalog, rooms } from '../house.mjs';
+import { completionTask } from './completion-task.mjs';
 
 const digest = (x) => createHash('sha256').update(x).digest('hex');
 const equals = (a, b) =>
@@ -36,7 +38,8 @@ const topics = {
   },
   catalog: {
     routes: ['GET /api/v1/catalog'],
-    description: 'Prices, ownership and affordability. Choose purchases in the game.',
+    description:
+      'Shop items with prices, plus furnishings with unlock rules and availability. Arrange furnishings in the game.',
   },
   prices: {
     routes: ['POST /api/v1/prices'],
@@ -50,9 +53,14 @@ const topics = {
   },
   earnings: {
     routes: ['GET /api/v1/earnings', 'POST /api/v1/earnings'],
-    example: { completionId: 'todo-2026-12-02-001', points: 5, label: 'finished my sketch' },
+    example: {
+      completionId: 'sketch-42',
+      points: 5,
+      label: 'finished my sketch',
+      task: { tags: ['creative', 'focus'], minutes: 30, completedAt: '2026-12-02T19:15:00-05:00' },
+    },
     description:
-      'List receipts newest first, using before for older entries. Only the agent may report earnings. Reuse the original ID and payload on retry.',
+      'Only her agent may report completions. Reuse the original ID and payload on retry. The optional task object accepts lowercase tags (home, creative and focus trigger rules), whole elapsed minutes, and completedAt as ISO local time with an explicit offset. Evening rewards use the local hour in that timestamp. Send zero points with task metadata for an unscored task. Each receipt lists newlyUnlocked furnishing IDs. GET lists receipts newest first, using before for older entries.',
   },
   notes: {
     routes: ['POST /api/v1/notes', 'GET /api/v1/notes?after=0'],
@@ -64,6 +72,13 @@ const topics = {
     routes: ['POST /api/v1/play'],
     example: { type: 'walk', target: 'bench' },
     decoration: { type: 'decorate', item: 'quilt', show: true },
+    furnishing: {
+      type: 'arrange',
+      room: 'ground/hearthside',
+      action: 'place',
+      spot: 'entry',
+      item: 'oak-chair',
+    },
     hearth: { type: 'interact', target: 'hearth', option: 'warm' },
     description:
       'Send the current world revision with each action. Hearth options are light, warm and extinguish.',
@@ -296,6 +311,14 @@ export async function handle(req, parts) {
         return reply(
           {
             items: catalogFor(w),
+            furnishings: houseCatalog(w),
+            rooms: rooms.map(({ id, name, area, floor, spots }) => ({
+              id,
+              name,
+              area,
+              floor,
+              spots: spots.map(({ id, name, kind }) => ({ id, name, kind })),
+            })),
           },
           topic,
         );
@@ -372,9 +395,10 @@ export async function handle(req, parts) {
     }
     if (topic === 'earnings') {
       requireThat(role === 'agent', 'the agent key is required to credit points', 403);
+      const task = completionTask(b.task);
       requireThat(
-        cleanText(b.completionId, 180) && safeInt(b.points, 1000000) && b.points > 0,
-        'supply a stable completionId and 1 to 1000000 integer points',
+        cleanText(b.completionId, 180) && safeInt(b.points, 1000000) && (b.points > 0 || task),
+        'supply a stable completionId and whole points up to 1000000 (zero requires task details)',
       );
       requireThat(
         b.label === undefined || cleanText(b.label, 180),
@@ -388,7 +412,9 @@ export async function handle(req, parts) {
           const prev = await tx.get(rk);
           if (prev) {
             requireThat(
-              prev.points === b.points && prev.label === label,
+              prev.points === b.points &&
+                prev.label === label &&
+                JSON.stringify(prev.task ?? null) === JSON.stringify(task),
               'completion ID already used with different data',
               409,
             );
@@ -405,6 +431,8 @@ export async function handle(req, parts) {
             label,
             balance,
             at: Date.now(),
+            ...(task && { task }),
+            newlyUnlocked: awardHouseRewards(w, number, task),
             newlyAffordable: catalogFor(w)
               .filter(
                 (i) => !i.owned && i.price !== null && i.price > w.balance && i.price <= balance,

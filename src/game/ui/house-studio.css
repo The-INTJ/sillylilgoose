@@ -1,0 +1,177 @@
+.game.studioOpen .canvasWrap {
+  right: min(372px, 38%);
+}
+.studioOpen .gameHeader,
+.studioOpen .playFooter,
+.studioOpen .placeHeading,
+.studioOpen .statusArea,
+.studioOpen .mailNotice {
+  display: none;
+}
+.studioOpen .backdrop {
+  inset: 12px 12px 12px auto;
+  width: min(360px, 37%);
+  padding: 0;
+  background: transparent;
+}
+.studioOpen .drawer {
+  width: 100%;
+  padding: 19px;
+}
+.studioOpen .drawer header {
+  margin-bottom: 4px;
+}
+.houseStudio .roomAddress {
+  margin: 0 0 1rem;
+  font-size: 13px;
+  color: #755c59;
+}
+.roomAddress span {
+  margin: 0 3px;
+}
+.studioTabs {
+  display: flex;
+  background: #efdfc6;
+  border-radius: 12px;
+  padding: 3px;
+  gap: 2px;
+}
+.goose .studioTabs button {
+  flex: 1;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  font-size: 13px;
+  padding: 8px 4px;
+}
+.goose .studioTabs button[aria-pressed='true'] {
+  background: #fff8eb;
+  box-shadow: 0 1px 4px #67453526;
+}
+.houseStudio .studioField {
+  font-size: 13px;
+  display: grid;
+  gap: 4px;
+  margin: 12px 0;
+}
+.houseStudio select {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 5px;
+  background: #fffbef;
+  min-width: 0;
+  width: 100%;
+}
+.houseStudio h3 {
+  margin: 15px 0 10px;
+  font-size: 22px;
+}
+.furnishingGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.goose .furnishingTile {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  padding: 5px 5px 8px;
+  gap: 4px;
+  text-align: left;
+  font-size: 13px;
+  background: #fffbef;
+}
+.furnishingTile strong,
+.furnishingTile .unlockHint {
+  margin-inline: 3px;
+}
+.goose .furnishingTile:disabled {
+  opacity: 1;
+}
+.furnishingTile:disabled .unlockHint {
+  color: #725f5e;
+  font-weight: 600;
+  font-size: 12px;
+}
+.unlockHint svg {
+  vertical-align: -2px;
+}
+.sample {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 64px;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.sampleMark {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  padding: 2px;
+  color: white;
+  background: var(--plum);
+  border-radius: 50%;
+}
+.sample {
+  background: #f9edd3 center / cover;
+}
+.samplePaper {
+  background-size: 38px;
+}
+.sample:not([style]) {
+  background-image: radial-gradient(ellipse at center, #dfbe80 19%, transparent 22%);
+  background-size: 16px 20px;
+}
+.pieceActions,
+.movePiece {
+  display: flex;
+  align-items: end;
+  gap: 6px;
+}
+.movePiece .studioField {
+  flex: 1;
+  margin-bottom: 0;
+}
+.pieceControls button {
+  font-size: 13px;
+  min-height: 36px;
+}
+.studioStatus {
+  min-height: 1.5em;
+  font-size: 13px;
+}
+.goose .housePin {
+  padding: 0;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #fff8e6;
+  border: 2px solid #997362;
+  color: #5b443f;
+  box-shadow: 0 2px 5px #63472540;
+}
+.goose .housePin[aria-pressed='true'] {
+  background: var(--plum);
+  border-color: #fff6dc;
+  color: white;
+}
+@media (max-width: 700px) {
+  .game.studioOpen .canvasWrap {
+    inset: 0 0 auto;
+    height: 43%;
+  }
+  .studioOpen .backdrop {
+    inset: 43% 5px 5px;
+    width: auto;
+  }
+  .studioOpen .drawer {
+    border-radius: 18px;
+    padding: 14px;
+  }
+  .goose .housePin {
+    width: 28px;
+    height: 28px;
+  }
+}

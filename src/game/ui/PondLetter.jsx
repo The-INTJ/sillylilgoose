@@ -15,7 +15,7 @@ export default function PondLetter() {
       base +
       '/catalog for the keepsakes. When I finish things, help my dragon collect its task points. Read ' +
       base +
-      '/help/earnings for the reward instructions and reuse the same completionId if you retry. Keep the key private. With love from the cottage!';
+      '/help/earnings for the reward instructions. Include matching task tags, minutes spent and the completion time with my local UTC offset so I can unlock house decorations. Reuse the same completionId and details if you retry. Keep the key private. With love from the cottage!';
     try {
       if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(note);
       else {

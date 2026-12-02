@@ -6,6 +6,9 @@ import { AnimationMixer, Box3, LoopOnce, Vector3 } from 'three';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import {
   Flower2,
+  Plus,
+  Check,
+  Circle,
   Hammer,
   Mail,
   DoorOpen,
@@ -18,6 +21,8 @@ import {
 } from 'lucide-react';
 import { jumpDuration, sampleJump, supportHeight } from '../navigation.mjs';
 import { PeachQuilt, HearthFire, ShelfBook } from './CottageDecor';
+import Furnishings from './Furnishings';
+import { roomForArea, roomLayout } from '../house.mjs';
 import { advanceMoment, createMoment, visibleSeconds } from '../ambient.mjs';
 import DragonHandle from './DragonHandle';
 import { spots, labels, isRipe, near, displayed } from '../world.mjs';
@@ -158,6 +163,7 @@ function Scenery({ area, world, now, reduced, onGreet, audio, signals }) {
   return (
     <>
       <primitive object={scene} />
+      {roomForArea(area) && <Furnishings room={roomForArea(area)} world={world} />}
       {area === 'pond' ? (
         <>
           {world.crop !== 'empty' &&
@@ -222,12 +228,46 @@ function Scenery({ area, world, now, reduced, onGreet, audio, signals }) {
   );
 }
 
+function PlacementPins({ area, world, studio, select }) {
+  const room = roomForArea(area);
+  if (!room) return null;
+  const layout = roomLayout(world, room);
+  return room.spots
+    .filter((s) => s.kind === studio.section)
+    .map((s) => {
+      const [x, y, z] = s.position;
+      const occupied = Boolean(layout.pieces[s.id]);
+      const chosen = studio.spot === s.id;
+      const Icon = chosen ? Check : occupied ? Circle : Plus;
+      return (
+        <Html
+          key={s.id}
+          position={[x, y + (occupied ? 0.52 : 0.12), z + 0.03]}
+          center
+          zIndexRange={[4, 3]}
+        >
+          <button
+            className="housePin"
+            aria-label={'select ' + s.name}
+            title={s.name}
+            aria-pressed={chosen}
+            onClick={() => select(s.id)}
+          >
+            <Icon size={14} />
+          </button>
+        </Html>
+      );
+    });
+}
+
 function GameStage({
   audio,
   world,
   driver,
   onWalk,
   onSpot,
+  studio,
+  onStudioSpot,
   selected,
   now,
   reduced,
@@ -266,6 +306,7 @@ function GameStage({
     [model],
   );
   const { camera, size, gl } = useThree();
+  const studioActive = Boolean(studio);
   const handle = useRef(null),
     actor = useRef(null),
     motion = useRef(null),
@@ -317,9 +358,11 @@ function GameStage({
     [mixer],
   );
   useEffect(() => {
-    camera.zoom = Math.min(size.width / (size.width < 650 ? 8 : 14.5), size.height / 10.8);
+    camera.zoom = studioActive
+      ? Math.min(size.width / 12.3, size.height / 8.9)
+      : Math.min(size.width / (size.width < 650 ? 8 : 14.5), size.height / 10.8);
     camera.updateProjectionMatrix();
-  }, [camera, size]);
+  }, [camera, size, studioActive]);
   const targetCam = useMemo(() => new Vector3(), []);
   const cameraReady = useRef(false);
   useFrame((_, elapsed) => {
@@ -495,11 +538,15 @@ function GameStage({
       joints[2]?.bone.rotateY(-spread);
     }
     const narrow = size.width < 650;
-    const cx = m.x * (narrow ? 0.81 : 0.26),
-      cz = m.z * (narrow ? 0.55 : 0.28);
+    const cx = studio ? 0 : m.x * (narrow ? 0.81 : 0.26),
+      cz = studio ? 0 : m.z * (narrow ? 0.55 : 0.28);
     targetCam.set(cx + 0.45, 10 + cz * 0.04, cz + 9.8);
     camera.position.lerp(targetCam, cameraReady.current && !reduced ? 1 - Math.exp(-dt * 6) : 1);
-    camera.lookAt(camera.position.x - 0.45, narrow ? 0.45 : 1.25, camera.position.z - 9.8);
+    camera.lookAt(
+      camera.position.x - 0.45,
+      studio ? 0.9 : narrow ? 0.45 : 1.25,
+      camera.position.z - 9.8,
+    );
     cameraReady.current = true;
   });
   return (
@@ -531,7 +578,7 @@ function GameStage({
       />
       <group ref={handle}>
         <Html center zIndexRange={[4, 4]}>
-          <DragonHandle steer={steer} jump={jump} />
+          {!studio && <DragonHandle steer={steer} jump={jump} />}
         </Html>
       </group>
       <group ref={actor}>
@@ -545,37 +592,39 @@ function GameStage({
         position={[0, 0.02, 0]}
         onClick={(e) => {
           e.stopPropagation();
-          if (e.delta <= 8) onWalk([e.point.x, e.point.z]);
+          if (!studio && e.delta <= 8) onWalk([e.point.x, e.point.z]);
         }}
       >
         <planeGeometry args={[11, 8]} />
         <meshBasicMaterial transparent opacity={0} depthWrite={false} />
       </mesh>
-      {Object.entries(spots[area]).map(([id, [x, z]]) => {
-        const gate = area === 'pond' && pondGates[id];
-        const pin = gate
-          ? [gate.anchor[0], 1.24, gate.anchor[1]]
-          : [x, near(world.pos, [x, z]) ? (id === 'quilt' ? 2.35 : 2.05) : 0.85, z];
-        const Icon = icons[id] || Flower2;
-        return (
-          <Html key={area + id} position={pin} center zIndexRange={[3, 2]}>
-            <button
-              className={
-                (gate ? 'gateSign ' : 'placePin ') +
-                (selected === id ? 'chosen ' : '') +
-                (id === 'mail' && world.latestAward?.id !== world.seenAward && world.latestAward
-                  ? 'hasLetter'
-                  : '')
-              }
-              title={labels[id]}
-              aria-label={'walk to ' + labels[id]}
-              onClick={() => onSpot(id)}
-            >
-              {gate ? 'coming soon' : <Icon size={15} />}
-            </button>
-          </Html>
-        );
-      })}
+      {studio && <PlacementPins area={area} world={world} studio={studio} select={onStudioSpot} />}
+      {!studio &&
+        Object.entries(spots[area]).map(([id, [x, z]]) => {
+          const gate = area === 'pond' && pondGates[id];
+          const pin = gate
+            ? [gate.anchor[0], 1.24, gate.anchor[1]]
+            : [x, near(world.pos, [x, z]) ? (id === 'quilt' ? 2.35 : 2.05) : 0.85, z];
+          const Icon = icons[id] || Flower2;
+          return (
+            <Html key={area + id} position={pin} center zIndexRange={[3, 2]}>
+              <button
+                className={
+                  (gate ? 'gateSign ' : 'placePin ') +
+                  (selected === id ? 'chosen ' : '') +
+                  (id === 'mail' && world.latestAward?.id !== world.seenAward && world.latestAward
+                    ? 'hasLetter'
+                    : '')
+                }
+                title={labels[id]}
+                aria-label={'walk to ' + labels[id]}
+                onClick={() => onSpot(id)}
+              >
+                {gate ? 'coming soon' : <Icon size={15} />}
+              </button>
+            </Html>
+          );
+        })}
     </>
   );
 }
