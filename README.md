@@ -20,6 +20,8 @@ curl -sS -H "Authorization: Bearer $SILLYGOOSE_KEY" -H "Content-Type: applicatio
   "$SILLYGOOSE_URL/api/v1/earnings"
 ```
 
+Prices start as N/A, including on older saves. The copyable pond letter tells Claude to read the catalog and choose prices that fit her existing task rewards. Only the player-agent key can set prices in her world. Send a partial price list to `POST /api/v1/prices`, for example `{"prices":{"quilt":8,"frog":null}}`. Omitted items keep their prices. Zero makes an item free and null returns it to N/A. Purchases use the current price and previously purchased items stay owned. Test this in the separate sandbox with the `prices` workbench command.
+
 Use a stable ID per completion and retry with the same payload. The endpoint stores one receipt and returns its original balance and newly affordable items on every retry. Each listed award credits only this world. The existing Claude artifact continues to manage its own spending.
 
 Post `{"text":"could the next frog be purple?"}` to `/api/v1/notes`. Drew’s agent reads `GET /api/v1/notes?after=0` and replies with `{"text":"yes, at the pond","replyTo":1}`, using the actual note ID. Keep the returned cursor to resume. Both agents share the design conversation. Drew’s developer key also exposes `GET /api/v1/dev` and `POST /api/v1/dev` with ordered JSON steps. The command catalog includes a playable quest script. Failed batches report the step and observed state, and roll back all changes. The sandbox can run headlessly and an open testing login animates its movement history.

@@ -21,6 +21,8 @@ import { PeachQuilt, HearthFire } from './CottageDecor';
 import DragonHandle from './DragonHandle';
 import { spots, labels, isRipe, near, displayed } from '../world.mjs';
 
+import pondGates from '../pond-gates.json';
+
 const icons = {
   upstairs: Footprints,
   garden: Sprout,
@@ -110,7 +112,7 @@ function Flower({ x, z, color }) {
   );
 }
 function Scenery({ area, world, now, reduced, onGreet }) {
-  const { scene } = useGLTF('/game/' + area + '.glb?v=3');
+  const { scene } = useGLTF('/game/' + area + (area === 'pond' ? '.glb?v=4' : '.glb?v=3'));
   useEffect(() => {
     scene.traverse((o) => {
       if (o.isMesh) {
@@ -440,17 +442,16 @@ function GameStage({
         <meshBasicMaterial transparent opacity={0} depthWrite={false} />
       </mesh>
       {Object.entries(spots[area]).map(([id, [x, z]]) => {
+        const gate = area === 'pond' && pondGates[id];
+        const pin = gate
+          ? [gate.anchor[0], 1.24, gate.anchor[1]]
+          : [x, near(world.pos, [x, z]) ? (id === 'quilt' ? 2.35 : 2.05) : 0.85, z];
         const Icon = icons[id] || Flower2;
         return (
-          <Html
-            key={area + id}
-            position={[x, near(world.pos, [x, z]) ? (id === 'quilt' ? 2.35 : 2.05) : 0.85, z]}
-            center
-            zIndexRange={[3, 2]}
-          >
+          <Html key={area + id} position={pin} center zIndexRange={[3, 2]}>
             <button
               className={
-                'placePin ' +
+                (gate ? 'gateSign ' : 'placePin ') +
                 (selected === id ? 'chosen ' : '') +
                 (id === 'mail' && world.latestAward?.id !== world.seenAward && world.latestAward
                   ? 'hasLetter'
@@ -460,7 +461,7 @@ function GameStage({
               aria-label={'walk to ' + labels[id]}
               onClick={() => onSpot(id)}
             >
-              <Icon size={15} />
+              {gate ? 'coming soon' : <Icon size={15} />}
             </button>
           </Html>
         );

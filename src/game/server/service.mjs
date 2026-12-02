@@ -3,8 +3,8 @@ import {
   freshWorld,
   fitToMap,
   applyAction,
-  catalog,
-  displayed,
+  catalogFor,
+  setPrices,
   roadmap,
   devAction,
   devCommands,
@@ -37,6 +37,12 @@ const topics = {
   catalog: {
     routes: ['GET /api/v1/catalog'],
     description: 'Prices, ownership and affordability. Choose purchases in the game.',
+  },
+  prices: {
+    routes: ['POST /api/v1/prices'],
+    example: { prices: { quilt: 8 } },
+    description:
+      'Read GET /api/v1/catalog for item IDs. Use her existing task-point scale to choose prices. Send any subset of IDs with nonnegative integer prices. Zero means free, null means N/A. Omitted items keep their prices. Repeating the same update is safe.',
   },
   roadmap: {
     routes: ['GET /api/v1/roadmap'],
@@ -72,7 +78,7 @@ const topics = {
   },
 };
 const perms = {
-  agent: ['help', 'connect', 'world', 'catalog', 'roadmap', 'earnings', 'notes'],
+  agent: ['help', 'connect', 'world', 'catalog', 'prices', 'roadmap', 'earnings', 'notes'],
   player: ['help', 'world', 'catalog', 'roadmap', 'earnings', 'play', 'migration'],
   tester: ['help', 'world', 'catalog', 'roadmap', 'play', 'dev', 'notes'],
   developer: ['help', 'world', 'catalog', 'roadmap', 'dev', 'notes'],
@@ -205,7 +211,10 @@ export async function handle(req, parts) {
         {
           authentication: 'Authorization: Bearer <key>',
           ...(role === 'agent'
-            ? { gettingStarted: 'POST /api/v1/connect to open the pond door.' }
+            ? {
+                gettingStarted:
+                  'POST /api/v1/connect to open the pond door. Read /api/v1/help/prices to price the keepsakes in her task points.',
+              }
             : {}),
           topics: Object.fromEntries(allowed.map((t) => [t, '/api/v1/help/' + t])),
           preview: localPreview(),
@@ -228,7 +237,7 @@ export async function handle(req, parts) {
             w.revision++;
             tx.set(key, w);
           }
-          return { connected: true };
+          return { connected: true, pricing: '/api/v1/help/prices' };
         }),
         topic,
       );
@@ -286,12 +295,7 @@ export async function handle(req, parts) {
       if (topic === 'catalog')
         return reply(
           {
-            items: catalog.map((i) => ({
-              ...i,
-              owned: w.owned.includes(i.id),
-              displayed: displayed(w, i.id),
-              affordable: w.balance >= i.price,
-            })),
+            items: catalogFor(w),
           },
           topic,
         );
@@ -319,6 +323,17 @@ export async function handle(req, parts) {
       return reply({ commands: devCommands, presets, places: spots, questScript }, topic);
     requireThat(method === 'POST', 'use POST', 405);
     const b = await body(req);
+    if (topic === 'prices') {
+      return reply(
+        await transact(async (tx) => {
+          const current = await readWorld(tx, key);
+          const next = setPrices(current, b.prices);
+          if (next !== current) tx.set(key, next);
+          return { items: catalogFor(next) };
+        }),
+        topic,
+      );
+    }
     if (topic === 'migration') {
       const existing = await transact((tx) => tx.get(key));
       if (existing?.legacy?.stage === 'hatched' && dragonName(existing))
@@ -390,8 +405,10 @@ export async function handle(req, parts) {
             label,
             balance,
             at: Date.now(),
-            newlyAffordable: catalog
-              .filter((i) => !w.owned.includes(i.id) && i.price > w.balance && i.price <= balance)
+            newlyAffordable: catalogFor(w)
+              .filter(
+                (i) => !i.owned && i.price !== null && i.price > w.balance && i.price <= balance,
+              )
               .map((i) => i.id),
           };
           w.balance = balance;

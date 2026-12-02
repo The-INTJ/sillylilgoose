@@ -1,3 +1,4 @@
+import pondGates from './pond-gates.json' with { type: 'json' };
 import { clearSegment, pathTo, validPosition, walkable } from './navigation.mjs';
 export { pathTo, walkable } from './navigation.mjs';
 import { dragonName, pondConnected } from './experience.mjs';
@@ -7,7 +8,6 @@ export const catalog = [
     name: 'peach picnic quilt',
     slot: 'bedding',
     thumbnail: '/game/peach-quilt.webp',
-    price: 5,
     description: 'two stitched peaches on soft gingham',
     area: 'cottage',
   },
@@ -15,7 +15,6 @@ export const catalog = [
     id: 'blossoms',
     name: 'peach pond blossoms',
     slot: 'flowers',
-    price: 10,
     description: 'a cluster of flowers at the water’s edge',
     area: 'pond',
   },
@@ -23,7 +22,6 @@ export const catalog = [
     id: 'frog',
     name: 'lavender tree frog',
     slot: 'neighbor',
-    price: 18,
     description: 'a second little neighbor for your pond',
     area: 'pond',
   },
@@ -41,6 +39,45 @@ export function outfit(s) {
   );
 }
 export const displayed = (s, id) => Object.values(outfit(s)).includes(id);
+export function catalogFor(world) {
+  return catalog.map((item) => {
+    const price = world.prices?.[item.id] ?? null;
+    return {
+      ...item,
+      price,
+      owned: world.owned.includes(item.id),
+      displayed: displayed(world, item.id),
+      affordable: price !== null && world.balance >= price,
+    };
+  });
+}
+export function setPrices(world, prices) {
+  requireThat(
+    prices &&
+      typeof prices === 'object' &&
+      !Array.isArray(prices) &&
+      Object.keys(prices).length > 0,
+    'send a prices object with at least one catalog item',
+  );
+  const next = { ...world.prices };
+  let changed = false;
+  for (const [id, price] of Object.entries(prices)) {
+    requireThat(
+      catalog.some((item) => item.id === id),
+      'unknown catalog item',
+    );
+    requireThat(
+      price === null || (Number.isSafeInteger(price) && price >= 0),
+      'each price must be a nonnegative whole number of points or null',
+    );
+    if ((next[id] ?? null) !== price) {
+      changed = true;
+      if (price === null) delete next[id];
+      else next[id] = price;
+    }
+  }
+  return changed ? { ...world, prices: next, revision: world.revision + 1 } : world;
+}
 function placeUpgrade(s, item) {
   s.equipped = { ...outfit(s), [item.slot]: item.id };
   if (!s.owned.includes(item.id)) {
@@ -88,7 +125,13 @@ export const spots = {
     door: [4.5, 0],
     upstairs: [-3, 2],
   },
-  pond: { door: [-4.5, 0], garden: [-2.5, -1], reeds: [1.5, 1.5], water: [2.5, 0.5] },
+  pond: {
+    door: [-4.5, 0],
+    garden: [-2.5, -1],
+    reeds: [1.5, 1.5],
+    water: [2.5, 0.5],
+    ...Object.fromEntries(Object.entries(pondGates).map(([id, gate]) => [id, gate.approach])),
+  },
 };
 export const labels = {
   quilt: 'quilt',
@@ -100,6 +143,7 @@ export const labels = {
   garden: 'garden',
   reeds: 'reeds',
   water: 'lily pond',
+  ...Object.fromEntries(Object.entries(pondGates).map(([id, gate]) => [id, gate.label])),
 };
 export class Problem extends Error {
   constructor(message, status = 400) {
@@ -120,6 +164,7 @@ export function freshWorld() {
     pos: [-3.5, 0],
     pose: 'sleep',
     balance: 0,
+    prices: {},
     owned: [],
     equipped: {},
     hearthLit: true,
@@ -165,6 +210,7 @@ export function objective(s, at = Date.now()) {
     : 'gather reeds while the moonbell grows';
 }
 export function verb(s, target, at = Date.now()) {
+  if (Object.hasOwn(pondGates, target)) return 'read gate sign';
   if (target === 'door') return s.area === 'pond' ? 'enter cottage' : 'visit pond';
   if (target === 'garden')
     return s.crop === 'empty'
@@ -194,6 +240,7 @@ function interact(s, target, now, option) {
   requireThat(spot && near(s.pos, spot), 'walk closer first', 409);
   const bag = s.inventory;
   s.pose = 'nuzzle';
+  if (Object.hasOwn(pondGates, target)) return 'coming soon';
   switch (target) {
     case 'door':
       if (s.area === 'cottage')
@@ -359,9 +406,15 @@ export function applyAction(world, cmd, now = Date.now()) {
       break;
     }
     case 'buy': {
-      const item = catalog.find((i) => i.id === cmd.item);
+      const item = catalogFor(s).find((i) => i.id === cmd.item);
       requireThat(item, 'unknown item');
       requireThat(!s.owned.includes(item.id), 'already in your world', 409);
+      requireThat(item.price !== null, 'connect with Claude to set this price', 409);
+      requireThat(
+        cmd.price === undefined || cmd.price === item.price,
+        'the price changed, check the tag again',
+        409,
+      );
       requireThat(s.balance >= item.price, 'save a few more points', 409);
       s.balance -= item.price;
       placeUpgrade(s, item);
@@ -410,7 +463,10 @@ export const presets = [
 export function preset(name) {
   requireThat(presets.includes(name), 'unknown preset');
   const s = freshWorld();
-  if (name === 'nearly affordable') s.balance = catalog[0].price - 1;
+  if (name === 'nearly affordable') {
+    s.prices = { quilt: 5 };
+    s.balance = 4;
+  }
   if (name === 'garden planted' || name === 'ready to harvest') {
     s.area = 'pond';
     s.pos = [...spots.pond.garden];
@@ -437,6 +493,7 @@ export function preset(name) {
   return s;
 }
 export const devCommands = {
+  prices: '{"type":"prices","prices":{"quilt":5,"frog":null}}',
   decorate: '{"type":"decorate","item":"quilt","show":true}',
   jump: '{"type":"jump"}',
   walk: '{"type":"walk","target":"door"} or supply pos [x,z]',
@@ -470,6 +527,8 @@ export function devAction(s, cmd, snapshot, now) {
   requireThat(cmd && typeof cmd === 'object', 'a command object is required');
   if (['walk', 'jump', 'interact', 'buy', 'decorate'].includes(cmd.type))
     return applyAction(s, cmd, now);
+  if (cmd.type === 'prices')
+    return { world: setPrices(s, cmd.prices), message: 'sandbox prices updated' };
   const w = structuredClone(s);
   switch (cmd.type) {
     case 'inspect':

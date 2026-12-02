@@ -56,6 +56,9 @@ async function quest(page) {
   await interact(page, 'doorway', 'visit pond');
   await page.getByRole('button', { name: 'walk to lily pond' }).waitFor();
   await capture(page, 'pond-' + page.viewportSize().width);
+  await expect(page.locator('.gateSign')).toHaveText(['coming soon', 'coming soon']);
+  await interact(page, 'meadow gate', 'read gate sign');
+  await expect(page.locator('.speech')).toHaveText('coming soon');
   await interact(page, 'garden', 'plant seed');
   await interact(page, 'garden', 'water sprout');
   await interact(page, 'reeds', 'gather reeds');
@@ -235,6 +238,20 @@ try {
       await interact(page, 'letters', 'read letters');
       await expect(page.getByRole('heading', { name: 'finished the sketch' })).toBeVisible();
       await page.getByRole('button', { name: 'visit pond provisions' }).click();
+      const na = page.getByRole('button', {
+        name: 'N/A, price information for peach picnic quilt',
+      });
+      await na.click();
+      await expect(page.getByRole('tooltip')).toContainText('connect with Claude');
+      const priced = await fetch(url + '/api/v1/prices', {
+        method: 'POST',
+        headers: {
+          authorization: 'Bearer ' + creds.GOOSE_AGENT_KEY,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ prices: { quilt: 5 } }),
+      });
+      assert.equal(priced.status, 200);
       await page.getByRole('button', { name: '5 pts', exact: true }).click();
       await expect(page.getByRole('button', { name: 'owned' })).toBeVisible();
       await page.getByRole('button', { name: 'close panel' }).click();

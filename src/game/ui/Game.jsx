@@ -25,7 +25,7 @@ import {
   Wrench,
   X,
 } from 'lucide-react';
-import { catalog, roadmap, spots, labels, near, objective, verb } from '../world.mjs';
+import { catalog, catalogFor, roadmap, spots, labels, near, objective, verb } from '../world.mjs';
 import Workbench from './Workbench';
 import { useTravel } from './useTravel';
 import { experienceFor, dragonName, pondConnected } from '../experience.mjs';
@@ -80,6 +80,40 @@ async function api(path, body) {
     throw e;
   }
   return data;
+}
+function UnsetPrice({ item }) {
+  const [open, setOpen] = useState(false);
+  const hint = 'price-tip-' + item.id;
+  return (
+    <span
+      className="priceTag"
+      onPointerEnter={(e) => {
+        if (e.pointerType === 'mouse') setOpen(true);
+      }}
+      onPointerLeave={() => setOpen(false)}
+    >
+      <button
+        aria-label={'N/A, price information for ' + item.name}
+        aria-describedby={open ? hint : undefined}
+        onFocus={() => setOpen(true)}
+        onBlur={() => setOpen(false)}
+        onClick={() => setOpen(true)}
+        onKeyDown={(e) => {
+          if (open && e.key === 'Escape') {
+            e.stopPropagation();
+            setOpen(false);
+          }
+        }}
+      >
+        N/A <CircleHelp size={13} />
+      </button>
+      {open && (
+        <span id={hint} role="tooltip">
+          connect with Claude to price this keepsake in your task points.
+        </span>
+      )}
+    </span>
+  );
 }
 function Letters({ latest, onShop, player }) {
   const [items, setItems] = useState(latest ? [latest] : []),
@@ -747,7 +781,7 @@ export default function Game() {
                 <p>
                   <Coins size={16} /> {world.balance} task points
                 </p>
-                {catalog.map((i) => (
+                {catalogFor(world).map((i) => (
                   <div className="shopItem" key={i.id}>
                     {i.thumbnail ? (
                       <Image
@@ -765,12 +799,16 @@ export default function Game() {
                       <strong>{i.name}</strong>
                       <p>{i.description}</p>
                     </div>
-                    <button
-                      disabled={busy || world.owned.includes(i.id) || world.balance < i.price}
-                      onClick={() => act({ type: 'buy', item: i.id })}
-                    >
-                      {world.owned.includes(i.id) ? 'owned' : i.price + ' pts'}
-                    </button>
+                    {!i.owned && i.price === null ? (
+                      <UnsetPrice item={i} />
+                    ) : (
+                      <button
+                        disabled={busy || i.owned || !i.affordable}
+                        onClick={() => act({ type: 'buy', item: i.id, price: i.price })}
+                      >
+                        {i.owned ? 'owned' : i.price + ' pts'}
+                      </button>
+                    )}
                   </div>
                 ))}
               </>

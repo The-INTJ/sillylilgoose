@@ -1,5 +1,6 @@
 """Rebuild the Little Lantern Pond models with Blender 5 in background mode."""
 import bpy
+import json
 import math
 import sys
 from pathlib import Path
@@ -202,6 +203,31 @@ def cottage():
     for i in range(3): part("door mat",4.25+i*.18,0,.03,.14,1.45,.06,"leaf")
     export_set("cottage.glb")
 
+def fence_gate(gate):
+    x,z = gate["anchor"]
+    angle = math.radians(gate["angle"])
+    def board(name, u, v, height, width, depth, thick, color, shape="box"):
+        obj=part(name, x+u*math.cos(angle)-v*math.sin(angle),
+                 z+u*math.sin(angle)+v*math.cos(angle),height,width,depth,thick,color,shape)
+        obj.rotation_euler.z=-angle
+        return obj
+    for side in (-1,1):
+        for u in (.68,1.38):
+            board("fence post",side*u,0,.41,.15,.19,.82,"honey")
+            board("post cap",side*u,0,.85,.19,.22,.09,"rose")
+        for h in (.29,.57):
+            board("fence rail",side*1.03,-.038,h,.58,.09,.095,"cream")
+    for i in range(-2,3):
+        h=.64+.10*(1-abs(i)/2)
+        board("gate picket",i*.23,.016,h/2,.183,.096,h,"leaf")
+        board("picket crown",i*.23,.016,h,.183,.096,.12,"leaf","ball")
+    for h in (.22,.52):
+        board("gate strap",0,.089,h,1.21,.055,.078,"mint")
+    board("gate brace",0,.126,.38,1.09,.039,.075,"mint").rotation_euler.y=-.34
+    board("gate latch",.51,.166,.59,.24,.065,.063,"butter")
+    for h in (.23,.52):
+        board("gate hinge",-.55,.15,h,.18,.042,.055,"dark")
+
 def outdoors():
     reset()
     part("meadow",0,0,-.27,11.8,8.5,.54,"grass")
@@ -221,6 +247,7 @@ def outdoors():
         part("reed tip",x,2.45+.16*math.sin(i),.88,.12,.12,.28,"wood","ball")
     for x,z in [(-4.8,-3.1),(-.25,-3.4),(4.9,-3.2),(-4.9,3.2),(4.9,3.3)]: tree(x,z,.89)
     for x,z in [(-3,.85),(-3.28,1.12),(-1,2.82),(3.9,2.1),(-.78,-2.65)]: flower(x,z,.16,"cream")
+    for gate in json.loads((ROOT/"src/game/pond-gates.json").read_text()).values(): fence_gate(gate)
     export_set("pond.glb")
 
 if __name__=="__main__":

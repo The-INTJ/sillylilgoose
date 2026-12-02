@@ -50,6 +50,7 @@ test('first lily visitor is greeted once, independent of extra beds and lavender
   const s = preset('pond ready');
   s.inventory.beds = 2;
   s.balance = 18;
+  s.prices = { frog: 18 };
   const lily = { type: 'interact', target: 'water' };
   const first = applyAction(s, lily).world;
   const met = applyAction(first, { type: 'greet', frog: 'lily' }).world;

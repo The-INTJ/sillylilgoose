@@ -32,7 +32,7 @@ save(
     'SILLYGOOSE_KEY=' + player,
     '',
     'Add this to CLAUDE.md:',
-    'When I finish a task, report its original point value and a stable completion ID to Silly Goose. Start at $SILLYGOOSE_URL/api/v1/help using Authorization: Bearer $SILLYGOOSE_KEY. On a retry, reuse the same ID and payload. Tell me what I can now afford. When we talk about the design, check /api/v1/notes for replies and post our suggestions there.',
+    'Read /api/v1/catalog and /api/v1/help/prices. Set keepsake prices that fit my existing task-point scale, and leave a price unset if you need more context. When I finish a task, report its original point value and a stable completion ID to Silly Goose. Start at $SILLYGOOSE_URL/api/v1/help using Authorization: Bearer $SILLYGOOSE_KEY. On a retry, reuse the same ID and payload. Tell me what I can now afford. When we talk about the design, check /api/v1/notes for replies and post our suggestions there.',
     '',
     'Opening request:',
     'curl -sS -X POST -H "Authorization: Bearer $SILLYGOOSE_KEY" "$SILLYGOOSE_URL/api/v1/connect"',

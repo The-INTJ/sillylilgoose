@@ -55,6 +55,26 @@ test('roles, exactly-once earnings, concurrent spending and pet recovery', async
     ['migration', {}, dev],
   ])
     assert.equal((await call(route, body, cred)).status, 403);
+  const initial = (await call('catalog', null, agent)).data.items;
+  assert.ok(initial.every((i) => i.price === null && !i.affordable));
+  assert.equal((await call('play', { type: 'buy', item: 'quilt', revision }, player)).status, 409);
+  const patch = (prices) => call('prices', { prices }, agent);
+  for (const cred of [player, tester, dev])
+    assert.equal((await call('prices', { prices: { quilt: 1 } }, cred)).status, 403);
+  assert.equal((await call('help/prices', null, agent)).status, 200);
+  for (const bad of [{ quilt: 3, frog: -1 }, { missing: 3 }, { quilt: 1.5 }, { quilt: '5' }, {}]) {
+    assert.equal((await patch(bad)).status, 400);
+  }
+  assert.deepEqual((await call('catalog', null, agent)).data.items, initial);
+  await Promise.all([patch({ quilt: 5 }), patch({ blossoms: 10 })]);
+  const priced = (await call('world', null, agent)).data.world;
+  assert.deepEqual(priced.prices, { quilt: 5, blossoms: 10 });
+  await patch({ quilt: 5 });
+  assert.equal((await call('world', null, agent)).data.world.revision, priced.revision);
+  const free = await patch({ frog: 0 });
+  assert.equal(free.data.items.find((i) => i.id === 'frog').affordable, true);
+  assert.equal((await patch({ frog: null })).data.items.find((i) => i.id === 'frog').price, null);
+  assert.ok((await call('catalog', null, tester)).data.items.every((i) => i.price === null));
   const payload = { completionId: 'one', points: 10, label: 'a sketch' };
   const credits = await Promise.all(
     Array.from({ length: 4 }, () => call('earnings', payload, agent)),
@@ -65,6 +85,12 @@ test('roles, exactly-once earnings, concurrent spending and pet recovery', async
   );
   assert.equal((await call('earnings', { ...payload, points: 6 }, agent)).status, 409);
   const w = (await call('world', null, player)).data.world;
+  assert.deepEqual(credits[0].data.receipt.newlyAffordable, ['quilt', 'blossoms']);
+  assert.equal(
+    (await call('play', { type: 'buy', item: 'quilt', revision: w.revision, price: 1 }, player))
+      .status,
+    409,
+  );
   const buys = await Promise.all(
     ['quilt', 'blossoms'].map((item) =>
       call('play', { type: 'buy', item, revision: w.revision }, player),

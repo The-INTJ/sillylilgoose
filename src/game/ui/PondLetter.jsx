@@ -9,7 +9,11 @@ export default function PondLetter() {
     const note =
       'Dear Claude, my little dragon is ready to explore Lantern Pond! Please use the Silly Lil Goose agent key Drew sent us as a Bearer token and POST to ' +
       base +
-      '/connect to open the garden gate. When I finish things, help my dragon collect its task points. Read ' +
+      '/connect to open the garden gate. Please price the keepsakes using the points my to-do system already awards. Read ' +
+      base +
+      '/help/prices for the price tags and ' +
+      base +
+      '/catalog for the keepsakes. When I finish things, help my dragon collect its task points. Read ' +
       base +
       '/help/earnings for the reward instructions and reuse the same completionId if you retry. Keep the key private. With love from the cottage!';
     try {

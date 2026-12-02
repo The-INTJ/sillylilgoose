@@ -39,7 +39,7 @@ TOP = {
     "lily": "lily",
 }
 SOLIDS = {
-    "architecture": "mossy foundation|wallpaper|crown rail|side rail|chimney|meadow|stair block|stair tread|stair upright",
+    "architecture": "mossy foundation|wallpaper|crown rail|side rail|chimney|meadow|stair block|stair tread|stair upright|fence post|post cap|fence rail|gate picket|picket crown|gate strap|gate brace|gate latch|gate hinge",
     "furniture": "mantel|stove|firebox|hearth slab|workbench|stool seat|stool foot|bed foot|bedstead|bench foot|garden bed",
     "prop": "door mat|little storybook|book|book pages|twine spool|terracotta|pillow|chimney brick|hearth log|stair blueprint",
     "landscape": "border stone|stepping stone|soil|furrow|leaf|trunk|crown|petal|pollen|reed|reed tip",

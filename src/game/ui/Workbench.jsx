@@ -14,7 +14,9 @@ import {
 export default function Workbench({ world, run }) {
   const [target, setTarget] = useState('door'),
     [value, setValue] = useState(10),
-    [item, setItem] = useState('seeds');
+    [item, setItem] = useState('seeds'),
+    [priceItem, setPriceItem] = useState(catalog[0].id),
+    [priceDraft, setPriceDraft] = useState('');
   const [steps, setSteps] = useState(JSON.stringify([{ type: 'inspect' }], null, 2)),
     [report, setReport] = useState('');
   async function execute(commands) {
@@ -108,6 +110,44 @@ export default function Workbench({ world, run }) {
       </fieldset>
       <fieldset>
         <legend>upgrades</legend>
+        <label>
+          price tag
+          <select
+            value={priceItem}
+            onChange={(e) => {
+              setPriceItem(e.target.value);
+              setPriceDraft('');
+            }}
+          >
+            {catalog.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.name} · {world.prices?.[item.id] ?? 'N/A'}
+              </option>
+            ))}
+          </select>
+        </label>
+        <input
+          type="number"
+          aria-label="sandbox price"
+          min="0"
+          step="1"
+          placeholder="N/A"
+          value={priceDraft}
+          onChange={(e) => setPriceDraft(e.target.value)}
+        />
+        <button
+          disabled={
+            priceDraft !== '' &&
+            (!Number.isSafeInteger(Number(priceDraft)) || Number(priceDraft) < 0)
+          }
+          onClick={() =>
+            one('prices', {
+              prices: { [priceItem]: priceDraft === '' ? null : Number(priceDraft) },
+            })
+          }
+        >
+          {priceDraft === '' ? 'clear sandbox price' : 'set sandbox price'}
+        </button>
         {catalog.map((i) => (
           <button
             key={i.id}

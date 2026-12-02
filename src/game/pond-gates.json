@@ -1,0 +1,4 @@
+{
+  "meadowGate": { "label": "meadow gate", "anchor": [-2.55, 3.32], "angle": -4, "approach": [-2.55, 2.45] },
+  "brookGate": { "label": "brook gate", "anchor": [5.18, 1.12], "angle": 79, "approach": [4.4, 1.12] }
+}
