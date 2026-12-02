@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { freshWorld, applyAction, displayed, spots, preset } from '../src/game/world.mjs';
-import { startDrag, sampleDrag } from '../src/game/dragon-touch.mjs';
+import { startDrag, sampleDrag } from '../src/game/frog-touch.mjs';
 
 test('steering up stays grounded, and a fast up-and-back flick jumps once from the current heading', () => {
   const drag = startDrag(50, 100, 0);

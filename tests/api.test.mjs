@@ -41,7 +41,7 @@ const agent = 'Bearer test-agent',
 test('roles, exactly-once earnings, concurrent spending and pet recovery', async () => {
   assert.equal((await call('connect', {}, player)).status, 403);
   assert.equal((await call('connect', {}, dev)).status, 403);
-  assert.equal((await call('play', { type: 'jump', revision: 0 }, player)).status, 409);
+  assert.equal((await call('play', { type: 'jump', revision: 0 }, player)).status, 200);
   assert.equal((await call('connect', {}, agent)).data.connected, true);
   const revision = (await call('world', null, player)).data.world.revision;
   await call('connect', {}, agent);
@@ -110,7 +110,8 @@ test('roles, exactly-once earnings, concurrent spending and pet recovery', async
     false,
   );
   const final = (await call('world', null, agent)).data.world;
-  assert.equal(final.petName, 'Clover');
+  assert.equal(final.petName, 'Eddy');
+  assert.equal(final.legacy.petName, 'Clover');
   assert.deepEqual(final.legacy.feedTimesMs, local.feedTimesMs);
   assert.equal(final.owned.length, 1);
 });

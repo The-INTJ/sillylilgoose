@@ -5,7 +5,7 @@ export { Problem, requireThat } from './validation.mjs';
 import pondGates from './pond-gates.json' with { type: 'json' };
 import { clearSegment, pathTo, validPosition, walkable } from './navigation.mjs';
 export { pathTo, walkable } from './navigation.mjs';
-import { dragonName, pondConnected } from './experience.mjs';
+import { PLAYER_NAME, pondConnected } from './experience.mjs';
 export const catalog = [
   {
     id: 'quilt',
@@ -14,6 +14,24 @@ export const catalog = [
     thumbnail: '/game/peach-quilt.webp',
     description: 'two stitched peaches on soft gingham',
     area: 'cottage',
+  },
+  {
+    id: 'beret',
+    name: 'lily-pad beret',
+    slot: 'head',
+    wearable: true,
+    thumbnail: '/game/beret.webp',
+    description: 'a veined lily pad with a little blossom',
+    area: 'player',
+  },
+  {
+    id: 'kerchief',
+    name: 'berry kerchief',
+    slot: 'neck',
+    wearable: true,
+    thumbnail: '/game/kerchief.webp',
+    description: 'a coral neckerchief with buttercream stitching',
+    area: 'player',
   },
   {
     id: 'blossoms',
@@ -31,6 +49,8 @@ export const catalog = [
   },
 ];
 export const decorSlots = {
+  head: 'hats',
+  neck: 'neckwear',
   bedding: 'bed linens',
   flowers: 'pond flowers',
   neighbor: 'pond neighbors',
@@ -43,6 +63,10 @@ export function outfit(s) {
   );
 }
 export const displayed = (s, id) => Object.values(outfit(s)).includes(id);
+export function equipLabel(world, item) {
+  if (item.wearable) return displayed(world, item.id) ? 'take off' : 'wear';
+  return displayed(world, item.id) ? 'put away' : 'display';
+}
 export function catalogFor(world) {
   return catalog.map((item) => {
     const price = world.prices?.[item.id] ?? null;
@@ -123,17 +147,17 @@ export const roadmap = [
 export const spots = {
   cottage: {
     quilt: [-3.5, 0],
-    hearth: [0, -1.5],
+    hearth: [0, -1.1],
     bench: [3, -0.5],
-    mail: [4, 1.5],
+    mail: [3.25, 1],
     door: [4.5, 0],
-    upstairs: [-3, 2],
+    upstairs: [-2.6, 2],
   },
   pond: {
     door: [-4.5, 0],
-    garden: [-2.5, -1],
-    reeds: [1.5, 1.5],
-    water: [2.5, 0.5],
+    garden: [-2.5, -0.35],
+    reeds: [1.5, 1.24],
+    water: [2.75, 1.21],
     ...Object.fromEntries(Object.entries(pondGates).map(([id, gate]) => [id, gate.approach])),
   },
 };
@@ -153,7 +177,7 @@ export const labels = {
 export function freshWorld() {
   return {
     version: 1,
-    petName: 'little dragon',
+    petName: PLAYER_NAME,
     ownerName: null,
     legacy: null,
     area: 'cottage',
@@ -181,6 +205,11 @@ export function freshWorld() {
   };
 }
 export const near = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) <= 0.82;
+// Older saves and sandbox snapshots may carry a custom pet name. Keep the
+// original hatch record as history while giving the playable frog his own identity.
+export function restoreWorld(saved) {
+  return fitToMap(saved.petName === PLAYER_NAME ? saved : { ...saved, petName: PLAYER_NAME });
+}
 export function fitToMap(w) {
   if (walkable(w.area, ...w.pos, w.collisions, furnitureObstacles(w))) return w;
   const nearest = Object.values(spots[w.area]).reduce((a, b) =>
@@ -250,7 +279,7 @@ function interact(s, target, now, option) {
       return '...so cozy...';
     case 'upstairs':
       return (
-        (dragonName(s) || s.petName) +
+        PLAYER_NAME +
         ' would love an upstairs...will need a lot of things to build that though!'
       );
     case 'hearth': {
@@ -320,7 +349,7 @@ function interact(s, target, now, option) {
 function actionSound(before, cmd, now) {
   if (cmd.type === 'arrange') return cmd.action === 'remove' ? 'pack' : 'equip';
   if (cmd.type === 'decorate') return cmd.show ? 'equip' : 'pack';
-  if (cmd.type === 'buy' || cmd.type === 'name') return cmd.type;
+  if (cmd.type === 'buy') return cmd.type;
   if (cmd.type !== 'interact') return null;
   switch (cmd.target) {
     case 'hearth': {
@@ -360,17 +389,8 @@ export function applyAction(world, cmd, now = Date.now()) {
   let message = '',
     path = [];
   switch (cmd.type) {
-    case 'name': {
-      requireThat(!dragonName(s), 'your dragon already has a name', 409);
-      requireThat(
-        typeof cmd.name === 'string' && cmd.name.trim().length > 0 && cmd.name.trim().length <= 40,
-        'choose a name between 1 and 40 characters',
-      );
-      s.petName = cmd.name.trim();
-      s.nameChosen = true;
-      message = 'that’s me!';
-      break;
-    }
+    case 'name':
+      throw new Problem(`His name is ${PLAYER_NAME}.`, 409);
     case 'jump':
       s.pose = 'idle';
       message = 'hop!';
@@ -540,7 +560,7 @@ export function preset(name) {
   return s;
 }
 export const devCommands = {
-  ambience: '{"type":"ambience","target":"book"} (dragon, frog, fire or book)',
+  ambience: '{"type":"ambience","target":"book"} (player, frog, fire or book)',
   prices: '{"type":"prices","prices":{"quilt":5,"frog":null}}',
   decorate: '{"type":"decorate","item":"quilt","show":true}',
   arrange:
@@ -563,7 +583,7 @@ export const devCommands = {
   assert: '{"type":"assert","key":"level","value":2}',
   unlock: '{"type":"unlock","item":"blossoms"}',
 };
-export const dragonPoses = [
+export const frogPoses = [
   'idle',
   'sleep',
   'wake',
@@ -582,8 +602,8 @@ export function devAction(s, cmd, snapshot, now) {
   const w = structuredClone(s);
   switch (cmd.type) {
     case 'ambience': {
-      const target = cmd.target;
-      requireThat(ambientActors.includes(target), 'choose dragon, frog, fire or book');
+      const target = cmd.target === 'dragon' ? 'player' : cmd.target;
+      requireThat(ambientActors.includes(target), 'choose player, frog, fire or book');
       if (target === 'frog')
         requireThat(
           w.area === 'pond' && (w.bedsPlaced || displayed(w, 'frog')),
@@ -615,7 +635,7 @@ export function devAction(s, cmd, snapshot, now) {
     case 'restore':
       requireThat(snapshot, 'save a snapshot first', 409);
       return {
-        world: fitToMap({ ...structuredClone(snapshot), revision: s.revision + 1, events: [] }),
+        world: restoreWorld({ ...structuredClone(snapshot), revision: s.revision + 1, events: [] }),
         message: 'snapshot restored',
       };
     case 'preset':
@@ -679,7 +699,7 @@ export function devAction(s, cmd, snapshot, now) {
       w[cmd.key] = cmd.value;
       break;
     case 'pose':
-      requireThat(dragonPoses.includes(cmd.value), 'unknown pose');
+      requireThat(frogPoses.includes(cmd.value), 'unknown pose');
       w.pose = cmd.value;
       break;
     default:

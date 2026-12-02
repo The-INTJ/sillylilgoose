@@ -11,10 +11,10 @@ const MESSAGES = {
     "you're my favorite",
     "i've been thinking about you",
     "let's do something fun",
-    "*happy dragon noises*",
+    "*happy frog noises*",
     "i missed you!",
     "today feels like a good day",
-    "stay forever? 🐉",
+    "stay forever? 🐸",
   ],
 };
 

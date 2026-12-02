@@ -6,12 +6,13 @@ import { pondConnected } from '../experience.mjs';
 import {
   catalog,
   displayed,
+  equipLabel,
   devCommands,
   presets,
   questScript,
   spots,
   labels,
-  dragonPoses,
+  frogPoses,
 } from '../world.mjs';
 export default function Workbench({ world, run }) {
   const [target, setTarget] = useState('door'),
@@ -65,7 +66,7 @@ export default function Workbench({ world, run }) {
         <label>
           pose{' '}
           <select value={world.pose} onChange={(e) => one('pose', { value: e.target.value })}>
-            {dragonPoses.map((x) => (
+            {frogPoses.map((x) => (
               <option key={x}>{x}</option>
             ))}
           </select>
@@ -106,8 +107,8 @@ export default function Workbench({ world, run }) {
           >
             {
               {
-                dragon: 'dragon idle',
-                frog: 'frog idle',
+                player: 'player frog idle',
+                frog: 'pond frog idle',
                 fire: 'ember pop',
                 book: 'spin the book',
               }[actor]
@@ -184,9 +185,7 @@ export default function Workbench({ world, run }) {
             }
           >
             {world.owned.includes(i.id)
-              ? displayed(world, i.id)
-                ? 'put away '
-                : 'display '
+              ? equipLabel(world, i) + ' '
               : 'unlock '}
             {i.name}
           </button>

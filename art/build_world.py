@@ -271,7 +271,7 @@ def outdoors():
 
 if __name__=="__main__":
     if "--scenery-only" not in sys.argv:
-        from build_dragon import build_dragon
-        build_dragon()
+        from build_frog import build_frog
+        build_frog()
     cottage()
     outdoors()

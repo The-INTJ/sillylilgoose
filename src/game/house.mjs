@@ -33,7 +33,8 @@ export const rooms = [
             'rug-' + row + '-' + col,
             ['hearth', 'front'][row] + ' rug · ' + ['left', 'center', 'right'][col],
             x,
-            z,
+            // Eddy approaches the hearth from the middle of the back row.
+            row === 0 && col === 1 ? -0.35 : z,
             surfaces.topSurfaces.rugField + 0.003,
           ),
         ),

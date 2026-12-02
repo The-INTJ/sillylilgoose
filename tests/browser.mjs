@@ -175,11 +175,7 @@ try {
       await expect(page.getByRole('button', { name: 'journal', exact: true })).toHaveCount(0);
       await page.keyboard.press('j');
       await expect(page.getByRole('dialog')).toHaveCount(0);
-      await page.keyboard.press('ArrowRight');
-      await expect(page.getByRole('dialog', { name: 'name your wittle fwend' })).toBeVisible();
-      await page.getByLabel('dragon name').fill('Pebble');
-      await page.getByRole('button', { name: 'that’s your name!' }).click();
-      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await expect(page.getByText('Eddy', { exact: true })).toBeVisible();
       await page.keyboard.down('ArrowRight');
       await page.waitForTimeout(550);
       await page.keyboard.press('Space');
@@ -199,7 +195,7 @@ try {
       await interact(page, 'upstairs', 'look upstairs');
       await expect(
         page.getByText(
-          'Pebble would love an upstairs...will need a lot of things to build that though!',
+          'Eddy would love an upstairs...will need a lot of things to build that though!',
         ),
       ).toBeVisible();
       await visit(page, 'doorway');
@@ -234,10 +230,10 @@ try {
         (offset) => window.playedGooseSounds.some(([loop, start]) => !loop && start === offset),
         atlas.ember[0],
       );
-      await page.getByRole('button', { name: 'dragon idle' }).click();
+      await page.getByRole('button', { name: 'player frog idle' }).click();
       await page.waitForFunction(
         (offset) => window.playedGooseSounds.some(([loop, start]) => !loop && start === offset),
-        atlas.snore[0],
+        atlas.sleepyRibbit[0],
       );
       await page.getByRole('checkbox', { name: 'Claude connected' }).click();
       await expect(page.getByRole('checkbox', { name: 'Claude connected' })).toBeChecked();
@@ -248,7 +244,7 @@ try {
       await page.getByRole('button', { name: 'inventory', exact: true }).click();
       await expect(page.getByRole('heading', { name: 'little keepsakes' })).toBeVisible();
       await page.getByRole('button', { name: 'close panel' }).click();
-      const handle = await page.locator('[data-dragon-handle]').boundingBox();
+      const handle = await page.locator('[data-frog-handle]').boundingBox();
       const x = handle.x + handle.width / 2,
         y = handle.y + handle.height / 2;
       const cdp = await context.newCDPSession(page);
@@ -274,7 +270,7 @@ try {
       const beforeTap = await page.evaluate(
         async () => (await (await fetch('/api/v1/world')).json()).world.pos[0],
       );
-      const head = await page.locator('[data-dragon-handle]').boundingBox();
+      const head = await page.locator('[data-frog-handle]').boundingBox();
       await page.touchscreen.tap(head.x + head.width + 48, head.y + head.height + 14);
       await expect
         .poll(() =>
@@ -300,7 +296,7 @@ try {
     }
     if (mobile) {
       await page.getByRole('button', { name: 'testing workbench' }).click();
-      await page.getByRole('button', { name: 'frog idle' }).click();
+      await page.getByRole('button', { name: 'pond frog idle' }).click();
       await page.getByRole('checkbox', { name: 'show grid' }).click();
       await expect(page.getByRole('checkbox', { name: 'show grid' })).toBeChecked();
       await page.getByRole('button', { name: 'load the first lily' }).click();
@@ -367,6 +363,27 @@ try {
       await expect(page.getByRole('button', { name: 'pond provisions, 0 points' })).toBeVisible();
       await page.getByRole('button', { name: 'pond provisions, 0 points' }).click();
       await expect(page.getByRole('button', { name: 'owned' })).toBeVisible();
+      const prices = await fetch(url + '/api/v1/prices', {
+        method: 'POST',
+        headers: { authorization: 'Bearer ' + creds.GOOSE_AGENT_KEY, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prices: { beret: 0, kerchief: 0 } }),
+      });
+      assert.equal(prices.status, 200);
+      for (const name of ['lily-pad beret', 'berry kerchief']) {
+        const item = page.locator('.shopItem').filter({ hasText: name });
+        await item.getByRole('button', { name: '0 pts' }).click();
+        await expect(item.getByRole('button', { name: 'owned' })).toBeVisible();
+      }
+      await page.getByRole('button', { name: 'close panel' }).click();
+      await capture(page, 'frog-wardrobe');
+      await page.getByRole('button', { name: 'inventory', exact: true }).click();
+      await page.getByRole('button', { name: 'take off berry kerchief' }).click();
+      await expect(page.getByRole('button', { name: 'wear berry kerchief' })).toBeVisible();
+      await page.reload();
+      await page.getByRole('button', { name: 'inventory', exact: true }).click();
+      await expect(page.getByRole('button', { name: 'take off lily-pad beret' })).toBeVisible();
+      await page.getByRole('button', { name: 'wear berry kerchief' }).click();
+      await expect(page.getByRole('button', { name: 'take off berry kerchief' })).toBeVisible();
     }
     console.log((mobile ? 'Phone' : 'Desktop') + ' quest, persistence and controls passed.');
     await context.close();

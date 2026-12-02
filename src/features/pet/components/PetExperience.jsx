@@ -5,7 +5,7 @@ import { IS_PET_DEV } from '../domain/constants';
 import EggScene from './egg/EggScene';
 import WoodStack from './egg/WoodStack';
 import HatchSequence from './hatch/HatchSequence';
-import DragonScene from './dragon/DragonScene';
+import FrogScene from './frog/FrogScene';
 import styles from './PetExperience.module.scss';
 
 function formatMs(ms) {
@@ -82,8 +82,7 @@ export default function PetExperience() {
       )}
 
       {state.visualStage === 'hatched' && (
-        <DragonScene
-          petName={state.petName}
+        <FrogScene
           ownerName={state.ownerName}
         />
       )}

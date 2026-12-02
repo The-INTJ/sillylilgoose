@@ -2,7 +2,7 @@
 import Image from 'next/image';
 import { useState } from 'react';
 import { Flower2, Sprout, ShoppingBasket } from 'lucide-react';
-import { catalog, decorSlots, displayed } from '../world.mjs';
+import { catalog, decorSlots, displayed, equipLabel } from '../world.mjs';
 
 export default function Keepsakes({ world, busy, act, onShop }) {
   const [slot, setSlot] = useState('');
@@ -54,12 +54,12 @@ export default function Keepsakes({ world, busy, act, onShop }) {
           </div>
           <button
             disabled={busy}
-            aria-label={(displayed(world, item.id) ? 'put away ' : 'display ') + item.name}
+            aria-label={equipLabel(world, item) + ' ' + item.name}
             onClick={() =>
               act({ type: 'decorate', item: item.id, show: !displayed(world, item.id) })
             }
           >
-            {displayed(world, item.id) ? 'put away' : 'display'}
+            {equipLabel(world, item)}
           </button>
         </div>
       ))}
