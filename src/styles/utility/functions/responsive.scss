@@ -1,7 +1,4 @@
-@import "@utilities/variables/breakpoints.scss";
-@import "@utilities/variables/colors.scss";
-@import "@utilities/variables/fonts.scss";
-@import "@utilities/variables/spacing.scss";
+@use "@utilities/variables/breakpoints.scss" as *;
 
 @mixin layout-for($viewport) {
     @if $viewport==mobile {

@@ -55,7 +55,7 @@ export default function HatchSequence({ onHatch }) {
         <div className={styles.step}>
           <div className={styles.hatchingEgg}>{'\u{1F423}'}</div>
           <p className={styles.prompt}>...hi?</p>
-          <p className={styles.prompt}>what's your name...?</p>
+          <p className={styles.prompt}>what&apos;s your name...?</p>
           <form onSubmit={handlePlayerNameSubmit} className={styles.inputForm}>
             <input
               type="text"
@@ -103,7 +103,7 @@ export default function HatchSequence({ onHatch }) {
         <div className={styles.celebration}>
           <div className={styles.rollingDragon}>{'\u{1F409}'}</div>
           <p className={styles.celebrationText}>
-            yay!! i love my name. you're my favorite person, {playerName}! 💕
+            yay!! i love my name. you&apos;re my favorite person, {playerName}! {'\u{1F495}'}
           </p>
           <div className={styles.sparkles}>{'\u2728\u{1F389}\u2728'}</div>
         </div>

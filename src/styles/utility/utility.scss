@@ -1,3 +1,7 @@
-@import "@utilities/functions/responsive.scss";
-@import "@utilities/functions/styling.scss";
-@import "@utilities/variables/miscellaneous.scss";
+@forward "@utilities/variables/breakpoints.scss";
+@forward "@utilities/variables/colors.scss";
+@forward "@utilities/variables/fonts.scss";
+@forward "@utilities/variables/spacing.scss";
+@forward "@utilities/variables/miscellaneous.scss";
+@forward "@utilities/functions/responsive.scss";
+@forward "@utilities/functions/styling.scss";

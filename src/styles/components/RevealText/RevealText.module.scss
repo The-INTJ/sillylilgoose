@@ -1,4 +1,4 @@
-@import "@utilities/utility.scss";
+@use "@utilities/utility.scss" as *;
 
 .revealCont {
   display: flex;
