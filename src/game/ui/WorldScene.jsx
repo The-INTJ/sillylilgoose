@@ -17,8 +17,9 @@ import {
   Footprints,
 } from 'lucide-react';
 import { jumpDuration, sampleJump, supportHeight } from '../navigation.mjs';
-import surfaces from '../scene-surfaces.json';
-import { spots, labels, isRipe, near } from '../world.mjs';
+import { PeachQuilt, HearthFire } from './CottageDecor';
+import DragonHandle from './DragonHandle';
+import { spots, labels, isRipe, near, displayed } from '../world.mjs';
 
 const icons = {
   upstairs: Footprints,
@@ -39,9 +40,49 @@ function Orb({ p, scale, color }) {
     </mesh>
   );
 }
-function Frog({ x, z, color = '#83c28d' }) {
+function Frog({ id, x, z, invited, reduced, onGreet, color = '#83c28d' }) {
+  const body = useRef(null),
+    age = useRef(0),
+    claimed = useRef(false),
+    retryAfter = useRef(0);
+  const [arriving] = useState(invited);
+  const [speaking, setSpeaking] = useState(false);
+  const [finished, setFinished] = useState(false);
+  useFrame((_, dt) => {
+    if (!arriving || finished) return;
+    age.current += Math.min(dt, 0.12);
+    const t = reduced ? 1 : Math.min(1, age.current / 0.68);
+    body.current.position.set(
+      x - 0.78 * (1 - t),
+      0.32 + 0.65 * 4 * t * (1 - t),
+      z + 0.53 * (1 - t),
+    );
+    const squash = reduced ? 0 : Math.max(0, 1 - Math.abs(age.current - 0.73) / 0.1);
+    body.current.scale.set(1 + squash * 0.12, 1 - squash * 0.18, 1 + squash * 0.12);
+    if (t === 1 && !claimed.current && invited && age.current >= retryAfter.current) {
+      claimed.current = true;
+      setSpeaking(true);
+      onGreet(id).then((ok) => {
+        if (!ok) {
+          claimed.current = false;
+          retryAfter.current = age.current + 3;
+        }
+      });
+    }
+    if (age.current > 4.4 && !invited) {
+      setSpeaking(false);
+      setFinished(true);
+    }
+  });
   return (
-    <group position={[x, 0.26, z]}>
+    <group ref={body} position={[x, 0.32, z]}>
+      {speaking && (
+        <Html center position={[0, 0.85, 0]} zIndexRange={[5, 4]} style={{ pointerEvents: 'none' }}>
+          <span className="frogHello" role="status">
+            {id === 'lily' ? 'ribbit! you saved me a seat!' : 'room for one more ribbit?'}
+          </span>
+        </Html>
+      )}
       <Orb p={[0, 0.13, 0]} scale={[0.3, 0.22, 0.24]} color={color} />
       {[-1, 1].map((sign) => (
         <group key={sign}>
@@ -68,8 +109,8 @@ function Flower({ x, z, color }) {
     </group>
   );
 }
-function Scenery({ area, world, now }) {
-  const { scene } = useGLTF('/game/' + area + '.glb?v=2');
+function Scenery({ area, world, now, reduced, onGreet }) {
+  const { scene } = useGLTF('/game/' + area + '.glb?v=3');
   useEffect(() => {
     scene.traverse((o) => {
       if (o.isMesh) {
@@ -98,11 +139,29 @@ function Scenery({ area, world, now }) {
           {world.bedsPlaced > 0 && (
             <>
               <Orb p={[2.3, 0.24, -0.56]} scale={[0.55, 0.11, 0.43]} color="#b0ce7f" />
-              <Frog x={2.3} z={-0.56} />
+              <Frog
+                id="lily"
+                x={2.3}
+                z={-0.56}
+                invited={world.area === 'pond' && world.frogInvites?.includes('lily')}
+                {...{ reduced, onGreet }}
+              />
             </>
           )}
-          {world.owned.includes('frog') && <Frog x={3.43} z={-0.82} color="#bd9fda" />}
-          {world.owned.includes('blossoms') &&
+          {displayed(world, 'frog') && (
+            <>
+              <Orb p={[3.14, 0.23, -1.36]} scale={[0.47, 0.09, 0.38]} color="#98c087" />
+              <Frog
+                id="lavender"
+                x={3.14}
+                z={-1.36}
+                color="#bd9fda"
+                invited={world.area === 'pond' && world.frogInvites?.includes('lavender')}
+                {...{ reduced, onGreet }}
+              />
+            </>
+          )}
+          {displayed(world, 'blossoms') &&
             [1.1, 1.5, 1.85].map((x) => <Flower key={x} x={x} z={-1.24} color="#ffad9b" />)}
         </>
       ) : (
@@ -118,19 +177,26 @@ function Scenery({ area, world, now }) {
               <meshStandardMaterial color="#b78068" />
             </mesh>
           </group>
-          {world.owned.includes('quilt') && (
-            <mesh position={[-3.35, surfaces.topSurfaces.upgradeQuilt - 0.03, -0.25]}>
-              <boxGeometry args={[1.74, 0.06, 1.41]} />
-              <meshStandardMaterial color="#c86386" />
-            </mesh>
-          )}
+          {displayed(world, 'quilt') && <PeachQuilt />}
+          {world.hearthLit !== false && <HearthFire reduced={reduced} />}
         </>
       )}
     </>
   );
 }
 
-function GameStage({ world, driver, onWalk, onSpot, selected, now, reduced }) {
+function GameStage({
+  world,
+  driver,
+  onWalk,
+  onSpot,
+  selected,
+  now,
+  reduced,
+  steer,
+  jump,
+  onGreet,
+}) {
   const dragon = useGLTF('/game/dragon.glb?v=2');
   const { model, mixer, actions, scale, base } = useMemo(() => {
     const model = clone(dragon.scene);
@@ -151,7 +217,8 @@ function GameStage({ world, driver, onWalk, onSpot, selected, now, reduced }) {
     return { model, mixer, actions, scale, base: -bounds.min.y * scale };
   }, [dragon]);
   const { camera, size, gl } = useThree();
-  const actor = useRef(null),
+  const handle = useRef(null),
+    actor = useRef(null),
     motion = useRef(null),
     currentClip = useRef(''),
     lastSeq = useRef(world.revision);
@@ -295,6 +362,7 @@ function GameStage({ world, driver, onWalk, onSpot, selected, now, reduced }) {
           ? floor
           : (m.ground ?? floor) + (floor - (m.ground ?? floor)) * Math.min(1, dt * 14);
       actor.current.position.set(m.x, height + m.ground + base * (asleep ? 0.76 : 1), m.z);
+      handle.current?.position.set(m.x, height + m.ground + (asleep ? 0.5 : 0.78), m.z);
       actor.current.rotation.set(-0.4 * m.curl, m.yaw, -1.05 * m.curl);
       actor.current.scale.set(scale * (1 + 0.03 * m.curl), scale * (1 - 0.32 * m.curl), scale);
     }
@@ -346,7 +414,14 @@ function GameStage({ world, driver, onWalk, onSpot, selected, now, reduced }) {
         area={area}
         world={replayScenery ? { ...world, ...replayScenery } : world}
         now={now}
+        reduced={reduced}
+        onGreet={onGreet}
       />
+      <group ref={handle}>
+        <Html center zIndexRange={[4, 4]}>
+          <DragonHandle steer={steer} jump={jump} />
+        </Html>
+      </group>
       <group ref={actor}>
         <primitive object={model} />
       </group>
@@ -358,7 +433,7 @@ function GameStage({ world, driver, onWalk, onSpot, selected, now, reduced }) {
         position={[0, 0.02, 0]}
         onClick={(e) => {
           e.stopPropagation();
-          onWalk([e.point.x, e.point.z]);
+          if (e.delta <= 8) onWalk([e.point.x, e.point.z]);
         }}
       >
         <planeGeometry args={[11, 8]} />

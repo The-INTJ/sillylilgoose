@@ -4,6 +4,7 @@ import {
   fitToMap,
   applyAction,
   catalog,
+  displayed,
   roadmap,
   devAction,
   devCommands,
@@ -53,7 +54,14 @@ const topics = {
     description:
       'Omit replyTo to start a thread. Pass nextCursor as after to read subsequent messages.',
   },
-  play: { routes: ['POST /api/v1/play'], example: { type: 'walk', target: 'bench' } },
+  play: {
+    routes: ['POST /api/v1/play'],
+    example: { type: 'walk', target: 'bench' },
+    decoration: { type: 'decorate', item: 'quilt', show: true },
+    hearth: { type: 'interact', target: 'hearth', option: 'warm' },
+    description:
+      'Send the current world revision with each action. Hearth options are light, warm and extinguish.',
+  },
   dev: {
     routes: ['GET /api/v1/dev', 'POST /api/v1/dev'],
     example: { steps: [{ type: 'walk', target: 'door' }, { type: 'inspect' }] },
@@ -281,6 +289,7 @@ export async function handle(req, parts) {
             items: catalog.map((i) => ({
               ...i,
               owned: w.owned.includes(i.id),
+              displayed: displayed(w, i.id),
               affordable: w.balance >= i.price,
             })),
           },

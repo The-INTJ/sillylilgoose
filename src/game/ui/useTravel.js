@@ -96,6 +96,7 @@ export function useTravel({ world, current, act, allowMotion, panel }) {
     [current, start],
   );
   const jump = useCallback(() => {
+    if (latest.current.panel) return;
     const d = start();
     if (!d || d.jumpAge !== null) return;
     d.jumpAge = 0;
@@ -109,6 +110,7 @@ export function useTravel({ world, current, act, allowMotion, panel }) {
         driver.current.stick = [0, 0];
         return;
       }
+      if (latest.current.panel) return;
       const d = start();
       if (d) {
         d.route = [];
@@ -153,7 +155,7 @@ export function useTravel({ world, current, act, allowMotion, panel }) {
         return;
       const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
       if (key === ' ') {
-        if (e.target.closest?.('button') && !e.target.closest('.jumpControl')) return;
+        if (e.target.closest?.('button')) return;
         e.preventDefault();
         if (!e.repeat) jump();
         return;

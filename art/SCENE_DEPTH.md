@@ -19,7 +19,7 @@ Every static primitive passes through `part()` in the Blender builder. Before it
 
 Game X increases to the right, Y upward, and Z toward the player. Blender authoring converts game `(x, y, z)` to Blender `(x, −z, y)`. The shared [surface manifest](../src/game/scene-surfaces.json) supplies game-space units to Blender and React Three Fiber.
 
-For a wall-mounted box, **center Z = wall face + layer offset − half the depth**. Skirting and timber have front offsets of 0.145 and 0.188. Their visible faces stay 0.043 units apart even if a post becomes thicker. Glass, window crossbars, curtains and shelves each have named offsets. For a floor covering, **center Y = assigned top height − half the thickness**. The optional berry quilt uses the same manifest as the baked quilt and patchwork. A raised lip, post or shelf can still cast shadows and occlude the dragon correctly.
+For a wall-mounted box, **center Z = wall face + layer offset − half the depth**. Skirting and timber have front offsets of 0.145 and 0.188. Their visible faces stay 0.043 units apart even if a post becomes thicker. Glass, window crossbars, curtains and shelves each have named offsets. For a floor covering, **center Y = assigned top height − half the thickness**. The draped peach quilt uses the same manifest as the baked quilt and patchwork. A raised lip, post or shelf can still cast shadows and occlude the dragon correctly.
 
 ## Adding art
 

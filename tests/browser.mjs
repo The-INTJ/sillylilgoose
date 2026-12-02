@@ -18,7 +18,8 @@ const child = spawn(process.execPath, ['scripts/preview.mjs'], {
   stdio: ['ignore', 'pipe', 'pipe'],
 });
 let log = '',
-  browser;
+  browser,
+  activePage;
 child.stdout.on('data', (s) => {
   log = (log + s).slice(-12000);
 });
@@ -31,7 +32,12 @@ async function capture(page, name) {
     await page.screenshot({ path: path.join(process.env.GOOSE_SCENE_CAPTURES, name + '.png') });
 }
 async function visit(page, target) {
-  await page.getByRole('button', { name: 'places', exact: true }).click();
+  if (page.viewportSize().width > 650) {
+    await page.getByRole('button', { name: 'walk to ' + target, exact: true }).click();
+    return;
+  }
+  await page.getByRole('button', { name: 'settings', exact: true }).click();
+  await page.getByRole('button', { name: 'nearby places', exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: target, exact: true }).click();
 }
 async function interact(page, target, action) {
@@ -59,6 +65,9 @@ async function quest(page) {
   await interact(page, 'workbench', 'weave lily bed');
   await interact(page, 'doorway', 'visit pond');
   await interact(page, 'lily pond', 'float lily bed');
+  await expect(page.getByText('ribbit! you saved me a seat!', { exact: true })).toBeVisible({
+    timeout: 15000,
+  });
   await interact(page, 'lily pond', 'pet frog');
   await expect
     .poll(() =>
@@ -91,6 +100,7 @@ try {
       hasTouch: mobile,
     });
     const page = await context.newPage();
+    activePage = page;
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto(url);
     if (mobile) {
@@ -123,6 +133,10 @@ try {
           page.evaluate(async () => (await (await fetch('/api/v1/world')).json()).world.pos[0]),
         )
         .toBeGreaterThan(-3);
+      await interact(page, 'hearth', 'warm toes');
+      await page.getByRole('button', { name: 'put out fire' }).click();
+      await expect(page.getByRole('button', { name: /^light fire/ })).toBeVisible();
+      await interact(page, 'hearth', 'light fire');
       await interact(page, 'upstairs', 'look upstairs');
       await expect(
         page.getByText(
@@ -132,6 +146,13 @@ try {
       await visit(page, 'doorway');
       await page.getByRole('button', { name: /^visit pond/ }).click();
       await expect(page.getByRole('dialog', { name: 'a little help from Claude' })).toBeVisible();
+      await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+      await page.getByRole('button', { name: 'copy the pond letter' }).click();
+      assert.match(
+        await page.evaluate(() => navigator.clipboard.readText()),
+        /Bearer token and POST to .*api\/v1\/connect/,
+      );
+      await expect(page.getByRole('dialog')).not.toContainText('/api/v1');
       const handshake = await fetch(url + '/api/v1/connect', {
         method: 'POST',
         headers: { authorization: 'Bearer ' + creds.GOOSE_AGENT_KEY },
@@ -143,21 +164,45 @@ try {
       await page.getByRole('checkbox', { name: 'Claude connected' }).click();
       await expect(page.getByRole('checkbox', { name: 'Claude connected' })).toBeChecked();
       await page.getByRole('button', { name: 'close panel' }).click();
-      await expect(page.getByRole('button', { name: 'journal', exact: true })).toBeVisible();
-      const pad = await page.getByLabel('movement pad').boundingBox();
-      await page.mouse.move(pad.x + pad.width * 0.85, pad.y + pad.height * 0.5);
-      await page.mouse.down();
-      await page.waitForTimeout(550);
-      await page.mouse.up();
+      await expect(page.getByRole('button', { name: /field journal/ })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'inventory', exact: true })).toBeHidden();
+      await page.getByRole('button', { name: 'settings', exact: true }).click();
+      await page.getByRole('button', { name: 'inventory', exact: true }).click();
+      await expect(page.getByRole('heading', { name: 'little keepsakes' })).toBeVisible();
+      await page.getByRole('button', { name: 'close panel' }).click();
+      const handle = await page.locator('[data-dragon-handle]').boundingBox();
+      const x = handle.x + handle.width / 2,
+        y = handle.y + handle.height / 2;
+      const cdp = await context.newCDPSession(page);
+      const touch = (type, px = x, py = y) =>
+        cdp.send('Input.dispatchTouchEvent', {
+          type,
+          touchPoints: type === 'touchEnd' ? [] : [{ x: px, y: py }],
+        });
+      await touch('touchStart');
+      await touch('touchMove', x + 36, y - 8);
+      await page.waitForTimeout(600);
+      await touch('touchMove', x + 36, y - 67);
+      await touch('touchMove', x + 36, y - 8);
+      await page.waitForFunction(
+        () => document.querySelector('canvas')?.dataset.pose === 'airborne',
+      );
+      await touch('touchEnd');
       await expect
         .poll(() =>
           page.evaluate(async () => (await (await fetch('/api/v1/world')).json()).world.pos[0]),
         )
         .toBeGreaterThan(-3.5);
-      await page.getByRole('button', { name: 'jump', exact: true }).click();
-      await page.waitForFunction(
-        () => document.querySelector('canvas')?.dataset.pose === 'airborne',
+      const beforeTap = await page.evaluate(
+        async () => (await (await fetch('/api/v1/world')).json()).world.pos[0],
       );
+      const head = await page.locator('[data-dragon-handle]').boundingBox();
+      await page.touchscreen.tap(head.x + head.width + 48, head.y + head.height + 14);
+      await expect
+        .poll(() =>
+          page.evaluate(async () => (await (await fetch('/api/v1/world')).json()).world.pos[0]),
+        )
+        .toBeGreaterThan(beforeTap + 0.2);
     }
     await quest(page);
     if (mobile) {
@@ -192,6 +237,13 @@ try {
       await page.getByRole('button', { name: 'visit pond provisions' }).click();
       await page.getByRole('button', { name: '5 pts', exact: true }).click();
       await expect(page.getByRole('button', { name: 'owned' })).toBeVisible();
+      await page.getByRole('button', { name: 'close panel' }).click();
+      await page.getByRole('button', { name: 'inventory', exact: true }).click();
+      await page.getByRole('button', { name: 'put away peach picnic quilt' }).click();
+      await page.getByRole('button', { name: 'display peach picnic quilt' }).click();
+      await expect(page.getByRole('button', { name: 'put away peach picnic quilt' })).toBeVisible();
+      await page.getByRole('button', { name: 'close panel' }).click();
+      await capture(page, 'peach-quilt');
       await page.reload();
       await expect(page.getByRole('button', { name: 'pond provisions, 0 points' })).toBeVisible();
       await page.getByRole('button', { name: 'pond provisions, 0 points' }).click();
@@ -202,6 +254,20 @@ try {
   }
   assert.deepEqual(errors, []);
 } catch (e) {
+  if (activePage)
+    console.error(
+      await activePage
+        .evaluate(async () => {
+          const w = (await (await fetch('/api/v1/world')).json()).world;
+          return {
+            visible: document.querySelector('main')?.innerText,
+            pos: w?.pos,
+            crop: w?.crop,
+            recent: w?.events.slice(-4).map((e) => [e.type, e.pos, e.message]),
+          };
+        })
+        .catch(() => null),
+    );
   console.error(log);
   throw e;
 } finally {

@@ -4,14 +4,17 @@ import { dragonName, pondConnected } from './experience.mjs';
 export const catalog = [
   {
     id: 'quilt',
-    name: 'wildberry quilt',
+    name: 'peach picnic quilt',
+    slot: 'bedding',
+    thumbnail: '/game/peach-quilt.webp',
     price: 5,
-    description: 'a rose-colored patchwork for your bed',
+    description: 'two stitched peaches on soft gingham',
     area: 'cottage',
   },
   {
     id: 'blossoms',
     name: 'peach pond blossoms',
+    slot: 'flowers',
     price: 10,
     description: 'a cluster of flowers at the water’s edge',
     area: 'pond',
@@ -19,11 +22,32 @@ export const catalog = [
   {
     id: 'frog',
     name: 'lavender tree frog',
+    slot: 'neighbor',
     price: 18,
     description: 'a second little neighbor for your pond',
     area: 'pond',
   },
 ];
+export const decorSlots = {
+  bedding: 'bed linens',
+  flowers: 'pond flowers',
+  neighbor: 'pond neighbors',
+};
+// Existing saves displayed every purchased decoration. Preserve that appearance until changed.
+export function outfit(s) {
+  if (s.equipped) return s.equipped;
+  return Object.fromEntries(
+    catalog.filter((i) => s.owned.includes(i.id)).map((i) => [i.slot, i.id]),
+  );
+}
+export const displayed = (s, id) => Object.values(outfit(s)).includes(id);
+function placeUpgrade(s, item) {
+  s.equipped = { ...outfit(s), [item.slot]: item.id };
+  if (!s.owned.includes(item.id)) {
+    s.owned.push(item.id);
+    if (item.id === 'frog') (s.frogInvites ??= []).push('lavender');
+  }
+}
 export const roadmap = [
   {
     level: 2,
@@ -97,6 +121,9 @@ export function freshWorld() {
     pose: 'sleep',
     balance: 0,
     owned: [],
+    equipped: {},
+    hearthLit: true,
+    frogInvites: [],
     inventory: { seeds: 1, reeds: 0, moonbells: 0, beds: 0 },
     crop: 'empty',
     readyAt: 0,
@@ -150,19 +177,19 @@ export function verb(s, target, at = Date.now()) {
   if (target === 'water')
     return s.inventory.beds
       ? 'float lily bed'
-      : s.bedsPlaced || s.owned.includes('frog')
+      : s.bedsPlaced || displayed(s, 'frog')
         ? 'pet frog'
         : 'watch the water';
   return {
     quilt: 'curl up',
     upstairs: 'look upstairs',
-    hearth: 'warm up',
+    hearth: s.hearthLit === false ? 'light fire' : 'warm toes',
     bench: 'weave lily bed',
     reeds: 'gather reeds',
     mail: 'read letters',
   }[target];
 }
-function interact(s, target, now) {
+function interact(s, target, now, option) {
   const spot = spots[s.area][target];
   requireThat(spot && near(s.pos, spot), 'walk closer first', 409);
   const bag = s.inventory;
@@ -183,8 +210,18 @@ function interact(s, target, now) {
         (dragonName(s) || s.petName) +
         ' would love an upstairs...will need a lot of things to build that though!'
       );
-    case 'hearth':
+    case 'hearth': {
+      const action = option ?? (s.hearthLit === false ? 'light' : 'warm');
+      if (action === 'light' || action === 'extinguish') {
+        s.hearthLit = action === 'light';
+        return s.hearthLit
+          ? 'one little spark, and the cottage glows.'
+          : 'sleep tight, little embers.';
+      }
+      requireThat(action === 'warm', 'unknown hearth action');
+      requireThat(s.hearthLit !== false, 'light the fire first', 409);
       return 'my toes are warm!';
+    }
     case 'mail':
       s.seenAward = s.latestAward?.id ?? null;
       return s.latestAward ? 'a letter for me!' : 'all caught up';
@@ -223,10 +260,11 @@ function interact(s, target, now) {
     case 'water':
       if (bag.beds) {
         bag.beds--;
+        if (!s.bedsPlaced) (s.frogInvites ??= []).push('lily');
         s.bedsPlaced++;
-        return 'a frog hopped aboard!';
+        return 'the lily bed bobs on the water.';
       }
-      if (s.bedsPlaced || s.owned.includes('frog')) {
+      if (s.bedsPlaced || displayed(s, 'frog')) {
         s.pets++;
         if (s.bedsPlaced) s.level = 2;
         return 'hello, little friend!';
@@ -298,15 +336,35 @@ export function applyAction(world, cmd, now = Date.now()) {
       break;
     }
     case 'interact':
-      message = interact(s, cmd.target, now);
+      message = interact(s, cmd.target, now, cmd.option);
       break;
+    case 'greet': {
+      requireThat(
+        s.area === 'pond' && s.frogInvites?.includes(cmd.frog),
+        'no new arrival here',
+        409,
+      );
+      s.frogInvites = s.frogInvites.filter((frog) => frog !== cmd.frog);
+      s.revision++;
+      return { world: s, message: '' };
+    }
+    case 'decorate': {
+      const item = catalog.find((i) => i.id === cmd.item);
+      requireThat(item && s.owned.includes(item.id), 'collect this keepsake first', 409);
+      requireThat(typeof cmd.show === 'boolean', 'choose whether to display this keepsake');
+      s.equipped = { ...outfit(s) };
+      if (cmd.show) s.equipped[item.slot] = item.id;
+      else if (s.equipped[item.slot] === item.id) delete s.equipped[item.slot];
+      message = cmd.show ? 'just right!' : 'tucked away for later.';
+      break;
+    }
     case 'buy': {
       const item = catalog.find((i) => i.id === cmd.item);
       requireThat(item, 'unknown item');
       requireThat(!s.owned.includes(item.id), 'already in your world', 409);
       requireThat(s.balance >= item.price, 'save a few more points', 409);
       s.balance -= item.price;
-      s.owned.push(item.id);
+      placeUpgrade(s, item);
       message = item.name + ' is yours';
       break;
     }
@@ -320,6 +378,8 @@ export function applyAction(world, cmd, now = Date.now()) {
     clockOffset: s.clockOffset,
     bedsPlaced: s.bedsPlaced,
     owned: s.owned,
+    equipped: outfit(s),
+    hearthLit: s.hearthLit !== false,
   };
   s.events = [
     ...s.events,
@@ -377,9 +437,11 @@ export function preset(name) {
   return s;
 }
 export const devCommands = {
+  decorate: '{"type":"decorate","item":"quilt","show":true}',
   jump: '{"type":"jump"}',
   walk: '{"type":"walk","target":"door"} or supply pos [x,z]',
-  interact: '{"type":"interact","target":"door"}',
+  interact:
+    '{"type":"interact","target":"door"} or target hearth with option light, warm or extinguish',
   buy: '{"type":"buy","item":"quilt"}',
   inspect: '{"type":"inspect"}',
   advance: '{"type":"advance","seconds":30}',
@@ -387,7 +449,7 @@ export const devCommands = {
   inventory: '{"type":"inventory","item":"reeds","value":1}',
   pose: '{"type":"pose","value":"sleep"}',
   toggle:
-    '{"type":"toggle","key":"agentConnected","value":true} (agentConnected, showGrid or collisions)',
+    '{"type":"toggle","key":"agentConnected","value":true} (agentConnected, hearthLit, showGrid or collisions)',
   preset: '{"type":"preset","name":"pond ready"}',
   snapshot: '{"type":"snapshot"}',
   restore: '{"type":"restore"}',
@@ -406,7 +468,8 @@ export const dragonPoses = [
 ];
 export function devAction(s, cmd, snapshot, now) {
   requireThat(cmd && typeof cmd === 'object', 'a command object is required');
-  if (['walk', 'jump', 'interact', 'buy'].includes(cmd.type)) return applyAction(s, cmd, now);
+  if (['walk', 'jump', 'interact', 'buy', 'decorate'].includes(cmd.type))
+    return applyAction(s, cmd, now);
   const w = structuredClone(s);
   switch (cmd.type) {
     case 'inspect':
@@ -457,11 +520,14 @@ export function devAction(s, cmd, snapshot, now) {
         catalog.some((i) => i.id === cmd.item),
         'unknown upgrade',
       );
-      if (!w.owned.includes(cmd.item)) w.owned.push(cmd.item);
+      placeUpgrade(
+        w,
+        catalog.find((i) => i.id === cmd.item),
+      );
       break;
     case 'toggle':
       requireThat(
-        ['collisions', 'showGrid', 'agentConnected'].includes(cmd.key) &&
+        ['collisions', 'showGrid', 'hearthLit', 'agentConnected'].includes(cmd.key) &&
           typeof cmd.value === 'boolean',
         'invalid toggle',
       );

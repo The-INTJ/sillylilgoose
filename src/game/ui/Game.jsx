@@ -1,4 +1,5 @@
 'use client';
+import Image from 'next/image';
 import dynamic from 'next/dynamic';
 import { Component, useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -10,11 +11,9 @@ import {
 } from 'firebase/auth';
 import { auth } from '@lib/firebase';
 import {
-  BookOpen,
   ChevronRight,
   CircleHelp,
   Coins,
-  Compass,
   Flower2,
   Leaf,
   Mail,
@@ -22,7 +21,6 @@ import {
   MoonStar,
   PackageOpen,
   Settings2,
-  ShoppingBasket,
   Sprout,
   Wrench,
   X,
@@ -31,7 +29,8 @@ import { catalog, roadmap, spots, labels, near, objective, verb } from '../world
 import Workbench from './Workbench';
 import { useTravel } from './useTravel';
 import { experienceFor, dragonName, pondConnected } from '../experience.mjs';
-import { ArrowUpFromLine } from 'lucide-react';
+import Keepsakes from './Keepsakes';
+import PondLetter from './PondLetter';
 import './game.css';
 const WorldScene = dynamic(() => import('./WorldScene'), {
   ssr: false,
@@ -380,7 +379,7 @@ export default function Game() {
       const execute = async () => {
         if (session !== generation.current || !current.current) return;
         lock.current = true;
-        if (cmd.type !== 'move') setBusy(true);
+        if (!['move', 'greet'].includes(cmd.type)) setBusy(true);
         setError('');
         try {
           const send = () => api('play', { ...cmd, revision: current.current.revision });
@@ -394,7 +393,7 @@ export default function Game() {
           }
           if (session !== generation.current) return;
           update(r.world);
-          if (!['walk', 'move'].includes(cmd.type)) setSpeech(r.message);
+          if (!['walk', 'move', 'greet'].includes(cmd.type)) setSpeech(r.message);
           if (cmd.target === 'door' && cmd.type === 'interact') setSelected(null);
           if (cmd.target === 'mail' && cmd.type === 'interact') setPanel('mail');
           return r;
@@ -408,7 +407,7 @@ export default function Game() {
           }
         } finally {
           lock.current = false;
-          if (cmd.type !== 'move') setBusy(false);
+          if (!['move', 'greet'].includes(cmd.type)) setBusy(false);
         }
       };
       const result = writes.current.then(execute);
@@ -449,7 +448,7 @@ export default function Game() {
     world && selected && spots[world.area][selected] && near(pos, spots[world.area][selected])
       ? selected
       : closest;
-  const interact = async () => {
+  const interact = async (option) => {
     if (!target || interacting.current) return;
     interacting.current = true;
     try {
@@ -463,7 +462,7 @@ export default function Game() {
         setPanel('connect');
         return;
       }
-      await act({ type: 'interact', target });
+      await act({ type: 'interact', target, option });
     } finally {
       interacting.current = false;
     }
@@ -529,6 +528,9 @@ export default function Game() {
             selected={selected}
             onSpot={choose}
             onWalk={walk}
+            steer={travel.steer}
+            jump={travel.jump}
+            onGreet={(frog) => act({ type: 'greet', frog })}
             now={now}
             reduced={reduced}
           />
@@ -608,58 +610,21 @@ export default function Game() {
             <ChevronRight size={15} />
           </button>
         )}
-        <div
-          className="touchStick"
-          aria-label="movement pad"
-          onPointerDown={(e) => {
-            e.currentTarget.setPointerCapture(e.pointerId);
-            const r = e.currentTarget.getBoundingClientRect();
-            travel.steer(
-              (e.clientX - r.left - r.width / 2) / (r.width / 2),
-              (e.clientY - r.top - r.height / 2) / (r.height / 2),
-            );
-          }}
-          onPointerMove={(e) => {
-            if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-              const r = e.currentTarget.getBoundingClientRect();
-              travel.steer(
-                (e.clientX - r.left - r.width / 2) / (r.width / 2),
-                (e.clientY - r.top - r.height / 2) / (r.height / 2),
-              );
-            }
-          }}
-          onLostPointerCapture={() => travel.steer(0, 0)}
-        >
-          <Compass size={32} />
-        </div>
         <div className="actionBar">
           {target && (
-            <button disabled={busy} className="primary interact" onClick={interact}>
+            <button disabled={busy} className="primary interact" onClick={() => interact()}>
               {verb(world, target, now)} <kbd>E</kbd>
             </button>
           )}
-          <div className="toolShelf">
-            <button
-              className="jumpControl"
-              aria-label="jump"
-              title="jump (space)"
-              onClick={travel.jump}
-            >
-              <ArrowUpFromLine size={19} />
-              <span>jump</span>
+          {target === 'hearth' && world.hearthLit !== false && (
+            <button disabled={busy} className="interact" onClick={() => interact('extinguish')}>
+              put out fire
             </button>
-            {[
-              [Compass, 'places', 'places'],
-              [PackageOpen, 'pockets', 'pockets'],
-              [BookOpen, 'journal', 'journal'],
-            ]
-              .filter(([, id]) => experience.panels.includes(id))
-              .map(([Icon, id, name]) => (
-                <button key={id} onClick={() => setPanel(id)} aria-label={name}>
-                  <Icon size={19} />
-                  <span>{name}</span>
-                </button>
-              ))}
+          )}
+          <div className="toolShelf">
+            <button aria-label="inventory" title="inventory" onClick={() => setPanel('pockets')}>
+              <PackageOpen size={19} />
+            </button>
           </div>
         </div>
       </footer>
@@ -734,19 +699,7 @@ export default function Game() {
                     <button onClick={() => setPanel('')}>back to the door</button>
                   </>
                 ) : (
-                  <>
-                    <p>
-                      connect your Claude to open the pond door. give Claude the key Drew sent you
-                      and this request.
-                    </p>
-                    <code>
-                      POST {typeof window !== 'undefined' ? window.location.origin : ''}
-                      /api/v1/connect
-                    </code>
-                    <p>
-                      use the key as a bearer token. the door opens as soon as Claude checks in.
-                    </p>
-                  </>
+                  <PondLetter />
                 )}
               </>
             )}
@@ -787,18 +740,7 @@ export default function Game() {
               </>
             )}
             {panel === 'pockets' && (
-              <>
-                {Object.entries(world.inventory).map(([id, n]) => (
-                  <div className="row" key={id}>
-                    <Sprout size={17} />
-                    <strong>{id === 'beds' ? 'woven lily beds' : id}</strong>
-                    <b>{n}</b>
-                  </div>
-                ))}
-                <button className="primary" onClick={() => setPanel('shop')}>
-                  <ShoppingBasket size={16} /> pond provisions
-                </button>
-              </>
+              <Keepsakes world={world} busy={busy} act={act} onShop={() => setPanel('shop')} />
             )}
             {panel === 'shop' && (
               <>
@@ -807,7 +749,18 @@ export default function Game() {
                 </p>
                 {catalog.map((i) => (
                   <div className="shopItem" key={i.id}>
-                    <Flower2 />
+                    {i.thumbnail ? (
+                      <Image
+                        unoptimized
+                        className="swatch"
+                        src={i.thumbnail}
+                        width={48}
+                        height={48}
+                        alt=""
+                      />
+                    ) : (
+                      <Flower2 />
+                    )}
                     <div>
                       <strong>{i.name}</strong>
                       <p>{i.description}</p>
@@ -832,13 +785,20 @@ export default function Game() {
             {panel === 'settings' && (
               <>
                 <p>
-                  <CircleHelp size={17} /> tap the floor, drag the movement pad, or hold WASD /
-                  arrows to walk. press space or tap jump to hop. choose a map pin to approach it,
-                  then press E or tap the action.
+                  <CircleHelp size={17} /> tap the floor or hold WASD / arrows to walk. on
+                  touchscreens, hold your dragon and drag to steer. flick up and back to your
+                  steering finger’s previous spot to jump. on a keyboard, press space. choose a map
+                  pin to approach it, then press E or tap the action.
                 </p>
                 <p>
                   <MoonStar size={17} /> motion follows your device preference.
                 </p>
+                <button className="row" onClick={() => setPanel('pockets')}>
+                  <PackageOpen size={17} /> inventory
+                </button>
+                <button className="row" onClick={() => setPanel('places')}>
+                  <MapPin size={17} /> nearby places
+                </button>
                 <button className="row" onClick={enter}>
                   reload save & pet history
                 </button>

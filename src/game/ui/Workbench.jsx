@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { pondConnected } from '../experience.mjs';
 import {
   catalog,
+  displayed,
   devCommands,
   presets,
   questScript,
@@ -66,16 +67,19 @@ export default function Workbench({ world, run }) {
           </select>
         </label>
         <button onClick={() => one('jump')}>jump</button>
-        {['collisions', 'showGrid', 'agentConnected'].map((key) => (
+        {['collisions', 'showGrid', 'hearthLit', 'agentConnected'].map((key) => (
           <label key={key}>
             <input
               type="checkbox"
-              checked={key === 'agentConnected' ? pondConnected(world) : world[key]}
+              checked={
+                key === 'agentConnected' ? pondConnected(world) : world[key] ?? key === 'hearthLit'
+              }
               onChange={(e) => one('toggle', { key, value: e.target.checked })}
             />
             {
               {
                 showGrid: 'show grid',
+                hearthLit: 'hearth lit',
                 collisions: 'collisions',
                 agentConnected: 'Claude connected',
               }[key]
@@ -107,10 +111,17 @@ export default function Workbench({ world, run }) {
         {catalog.map((i) => (
           <button
             key={i.id}
-            disabled={world.owned.includes(i.id)}
-            onClick={() => one('unlock', { item: i.id })}
+            onClick={() =>
+              world.owned.includes(i.id)
+                ? one('decorate', { item: i.id, show: !displayed(world, i.id) })
+                : one('unlock', { item: i.id })
+            }
           >
-            {world.owned.includes(i.id) ? '✓ ' : ''}
+            {world.owned.includes(i.id)
+              ? displayed(world, i.id)
+                ? 'put away '
+                : 'display '
+              : 'unlock '}
             {i.name}
           </button>
         ))}

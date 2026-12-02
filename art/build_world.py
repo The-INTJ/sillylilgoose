@@ -82,6 +82,35 @@ def export_set(filename):
     bpy.ops.object.join()
     bpy.ops.export_scene.gltf(filepath=str(OUT/filename),export_format="GLB",export_yup=True)
 
+def curtain(x, side):
+    # Open cotton panels gather towards the outer jamb, then flare below the tie.
+    rows = [(2.20,.39,.43), (2.04,.34,.47), (1.85,.26,.53),
+            (1.62,.12,.59), (1.56,.11,.59), (1.32,.22,.58), (1.05,.28,.57)]
+    cols = 16
+    verts, faces = [], []
+    z, _, role = placement("gingham curtain",0,0,.08,1)
+    for r,(h,width,offset) in enumerate(rows):
+        for j in range(cols+1):
+            u = j/cols
+            pleat = math.cos(u*math.tau*3)
+            verts.append((x+side*(offset+(u-.5)*width), -(z+.039*pleat*width/.39),
+                          h-(.032*(1+pleat) if r==len(rows)-1 else 0)))
+            if r and j:
+                k = r*(cols+1)+j
+                corners = (k-cols-2,k-cols-1,k,k-1)
+                faces.append(corners[::-1] if side==1 else corners)
+    mesh=bpy.data.meshes.new("gathered linen")
+    mesh.from_pydata(verts,[],faces)
+    obj=bpy.data.objects.new("gingham curtain",mesh)
+    bpy.context.collection.objects.link(obj)
+    obj["surface_role"]=role
+    for color in ("rose","berry","cream"): mesh.materials.append(material(color))
+    for face in mesh.polygons:
+        row,col=divmod(face.index,cols)
+        face.material_index=2 if row==len(rows)-2 and col%4==1 else int(col in (1,7,13))
+        face.use_smooth=True
+    part("curtain tie",x+side*.59,0,1.60,.17,.11,.075,"butter","ball")
+
 def cottage():
     reset()
     # Moss, pebbles and daisies make the cutaway read as a little island.
@@ -101,7 +130,7 @@ def cottage():
     for i in range(23):
         x=-4.74+i*.43
         for h in [.55,1.05,1.55,2.05]:
-            if abs(x)>2.8 or abs(x)<1:
+            if 3.0 < abs(x) < 4.82 and h < 1.35:
                 motif=part("wallpaper sprig",x,-3.445,h,.085,.018,.15,"honey","ball")
                 motif.rotation_euler.y=.44
     for x in [-2,2]:
@@ -110,11 +139,10 @@ def cottage():
         part("mullion",x,-3.16,1.5,.09,.10,1.25,"cream")
         part("crossbar",x,-3.15,1.5,1.14,.10,.09,"cream")
         part("windowsill",x,-3.12,.83,1.52,.4,.12,"cream")
+        part("curtain rod",x,0,2.23,1.68,.08,.065,"wood")
         for side in [-1,1]:
-            curtain=part("gingham curtain",x+side*.52,-3.06,1.88,.29,.13,.71,"rose")
-            curtain.rotation_euler.y=side*.16
-            part("curtain tie",x+side*.55,-2.97,1.63,.27,.10,.09,"butter")
-        pot(x+.28,-3.0,.91)
+            curtain(x,side)
+            part("rod finial",x+side*.86,0,2.23,.115,.10,.115,"butter","ball")
     part("mantel",0,-2.99,.98,1.73,.79,.22,"wood")
     part("stove",0,-3,.46,1.55,.8,.95,"rose")
     part("firebox",0,-2.58,.49,1.05,.13,.70,"dark")
@@ -122,16 +150,13 @@ def cottage():
     for i in range(4):
         part("chimney brick",(-1)**i*.22,-3.13,1.29+i*.27,.31,.065,.115,"honey")
     part("hearth slab",0,-2.57,.09,1.88,1,.18,"honey")
-    for i in range(3): part("fire",(i-1)*.22,-2.46,.36,.32,.19,.39+i%2*.24,"butter","ball")
+    for i in [-1,1]:
+        log=part("hearth log",i*.16,-2.43,.236,.47,.13,.105,"wood","ball")
+        log.rotation_euler.z=i*.29
     for i in range(4):
-        book=part("little storybook",-4.42+i*.21,-3.12,1.82,.16,.30,.43+(i%2)*.12,["leaf","rose","lavender","butter"][i])
+        book=part("little storybook",-4.42+i*.21,-3.12,1.585+(.43+(i%2)*.12)/2,.16,.30,.43+(i%2)*.12,["leaf","rose","lavender","butter"][i])
         book.rotation_euler.y=.12 if i==3 else 0
     part("bookshelf",-4.04,-3.15,1.52,1.45,.47,.13,"wood")
-    for i in range(8):
-        x=-3.9+i*1.09
-        part("bunting cord",x,-3.1,2.37,.99,.045,.045,"wood")
-        flag=part("fabric pennant",x,-3.08,2.24,.24,.06,.24,["rose","mint","butter"][i%3])
-        flag.rotation_euler.y=math.pi/4
     for x in [-4.85,4.85]:
         for z in [-2.5,2.4]: part("side rail",x,z,.32,.22,2.0,.64,"cream")
     part("woven rug",-.5,0,.03,5.0,3.45,.065,"berry","disc")

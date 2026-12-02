@@ -20,8 +20,8 @@ WALL = {
     "bookshelf": "shelf",
     "gingham curtain": "curtain",
     "curtain tie": "tie",
-    "bunting cord": "cord",
-    "fabric pennant": "pennant",
+    "curtain rod": "curtain",
+    "rod finial": "tie",
 }
 TOP = {
     "floating floor": "subfloor",
@@ -41,7 +41,7 @@ TOP = {
 SOLIDS = {
     "architecture": "mossy foundation|wallpaper|crown rail|side rail|chimney|meadow|stair block|stair tread|stair upright",
     "furniture": "mantel|stove|firebox|hearth slab|workbench|stool seat|stool foot|bed foot|bedstead|bench foot|garden bed",
-    "prop": "door mat|little storybook|book|book pages|twine spool|terracotta|pillow|chimney brick|fire|stair blueprint",
+    "prop": "door mat|little storybook|book|book pages|twine spool|terracotta|pillow|chimney brick|hearth log|stair blueprint",
     "landscape": "border stone|stepping stone|soil|furrow|leaf|trunk|crown|petal|pollen|reed|reed tip",
 }
 CLASS = {name: role for role, names in SOLIDS.items() for name in names.split("|")}
