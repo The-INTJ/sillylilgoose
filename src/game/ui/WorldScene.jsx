@@ -25,6 +25,14 @@ import { spots, labels, isRipe, near, displayed, outfit } from '../world.mjs';
 
 import pondGates from '../pond-gates.json';
 
+// Keep these signs over their props while the wider frog stops at a clear approach.
+const propPins = {
+  mail: [4, 1.22, 1.96],
+  bench: [3.25, 1.52, -2.15],
+  garden: [-2.4, 1.12, -2],
+  reeds: [1.45, 1.35, 2.45],
+  water: [2.3, 1.32, -0.56],
+};
 const icons = {
   upstairs: Footprints,
   garden: Sprout,
@@ -528,7 +536,7 @@ function GameStage({
         const gate = area === 'pond' && pondGates[id];
         const pin = gate
           ? [gate.anchor[0], 1.24, gate.anchor[1]]
-          : [x, near(world.pos, [x, z]) ? (id === 'quilt' ? 2.35 : 2.05) : 0.85, z];
+          : propPins[id] || [x, near(world.pos, [x, z]) ? (id === 'quilt' ? 2.35 : 2.05) : 0.85, z];
         const Icon = icons[id] || Flower2;
         return (
           <Html key={area + id} position={pin} center zIndexRange={[3, 2]}>
