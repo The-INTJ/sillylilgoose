@@ -1,6 +1,15 @@
 'use client';
 import { useState } from 'react';
-import { catalog, devCommands, presets, questScript, spots, labels } from '../world.mjs';
+import { pondConnected } from '../experience.mjs';
+import {
+  catalog,
+  devCommands,
+  presets,
+  questScript,
+  spots,
+  labels,
+  dragonPoses,
+} from '../world.mjs';
 export default function Workbench({ world, run }) {
   const [target, setTarget] = useState('door'),
     [value, setValue] = useState(10),
@@ -51,19 +60,26 @@ export default function Workbench({ world, run }) {
         <label>
           pose{' '}
           <select value={world.pose} onChange={(e) => one('pose', { value: e.target.value })}>
-            {['sleep', 'idle', 'wake', 'walk', 'nuzzle'].map((x) => (
+            {dragonPoses.map((x) => (
               <option key={x}>{x}</option>
             ))}
           </select>
         </label>
-        {['collisions', 'showGrid'].map((key) => (
+        <button onClick={() => one('jump')}>jump</button>
+        {['collisions', 'showGrid', 'agentConnected'].map((key) => (
           <label key={key}>
             <input
               type="checkbox"
-              checked={world[key]}
+              checked={key === 'agentConnected' ? pondConnected(world) : world[key]}
               onChange={(e) => one('toggle', { key, value: e.target.checked })}
             />
-            {key === 'showGrid' ? 'show grid' : 'collisions'}
+            {
+              {
+                showGrid: 'show grid',
+                collisions: 'collisions',
+                agentConnected: 'Claude connected',
+              }[key]
+            }
           </label>
         ))}
       </fieldset>

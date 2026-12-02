@@ -3,7 +3,8 @@ import bpy
 import math
 import sys
 from pathlib import Path
-from mathutils import Vector
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from scene_depth import placement, audit
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "public/game"
@@ -31,6 +32,7 @@ def material(name):
     return mat
 
 def part(name,x,z,h,w,d,t,color,shape="box"):
+    z,h,role = placement(name,z,h,d,t)
     place = (x,-z,h)
     if shape == "ball":
         bpy.ops.mesh.primitive_uv_sphere_add(segments=12, ring_count=8, location=place)
@@ -40,6 +42,7 @@ def part(name,x,z,h,w,d,t,color,shape="box"):
         bpy.ops.mesh.primitive_cube_add(location=place)
     o = bpy.context.object
     o.name = name
+    o["surface_role"] = role
     o.dimensions = (w,d,t)
     bpy.ops.object.transform_apply(location=False,rotation=False,scale=True)
     if shape == "box":
@@ -72,6 +75,8 @@ def tree(x,z,r):
 
 def export_set(filename):
     # Batch static scenery by material to keep mobile draw calls low.
+    bpy.context.view_layer.update()
+    audit([o for o in bpy.context.scene.objects if o.type=="MESH"],Path(filename).stem)
     bpy.ops.object.select_all(action="SELECT")
     bpy.context.view_layer.objects.active = bpy.context.selected_objects[0]
     bpy.ops.object.join()
@@ -86,8 +91,6 @@ def cottage():
             z=-3.4+i*.84
             part("border stone",side*5.45,z,-.19,.36,.49,.26,"grass","ball")
             if i%3==0: flower(side*5.43,z,-.05,"cream")
-    tree(-5.65,-3.23,.86)
-    tree(5.65,-3.53,.95)
     part("floating floor",0,0,-.26,10.6,7.5,.53,"wood")
     for i in range(12):
         part("floorboard",0,-3.32+i*.60,-.045,10.35,.585,.11,"honey" if i%3 else "path")
@@ -158,11 +161,19 @@ def cottage():
     part("book pages",3.22,-2.22,1.035,.56,.46,.065,"cream")
     for i in range(3):
         part("twine spool",2.66+i*.15,-1.92,.99,.12,.12,.19,["mint","butter","rose"][i],"disc")
-    part("stool seat",3.05,-1.28,.41,.58,.53,.15,"honey","disc")
+    part("stool seat",3.95,-1.28,.41,.58,.53,.15,"honey","disc")
     for dx in [-.17,.17]:
-        for dz in [-.13,.13]: part("stool foot",3.05+dx,-1.28+dz,.20,.09,.09,.4,"wood")
+        for dz in [-.13,.13]: part("stool foot",3.95+dx,-1.28+dz,.20,.09,.09,.4,"wood")
     pot(3.86,-2.3,.94)
-    pot(-4.40,2.0,0)
+    # An unfinished flight of three steps, approached from the rug side.
+    for i in range(3):
+        z=2.71-i*.40
+        top=.25+i*.26
+        part("stair block",-4.13,z,top/2,.99,.39,top,"wood")
+        part("stair tread",-4.13,z,top+.035,1.07,.405,.07,"honey")
+    part("stair upright",-4.62,1.82,.62,.11,.13,1.23,"rose")
+    blueprint=part("stair blueprint",-4.04,1.91,.855,.52,.29,.035,"aqua")
+    blueprint.rotation_euler.z=.13
     for i in range(3): part("door mat",4.25+i*.18,0,.03,.14,1.45,.06,"leaf")
     export_set("cottage.glb")
 
@@ -187,64 +198,9 @@ def outdoors():
     for x,z in [(-3,.85),(-3.28,1.12),(-1,2.82),(3.9,2.1),(-.78,-2.65)]: flower(x,z,.16,"cream")
     export_set("pond.glb")
 
-def dragon():
-    reset()
-    bpy.ops.import_scene.gltf(filepath=str(ROOT/"public/models/dragon-pet.glb"))
-    rig=next(o for o in bpy.data.objects if o.type=="ARMATURE")
-    anim=rig.animation_data
-    walk=anim.action or next(iter(bpy.data.actions))
-    walk.name="walk"
-    for tr in list(anim.nla_tracks): anim.nla_tracks.remove(tr)
-    def push(action,name):
-        anim.action=None
-        tr=anim.nla_tracks.new()
-        tr.name=name
-        tr.strips.new(name,1,action)
-        tr.mute=True
-    push(walk,"walk")
-    sleep={"tail":(5,0,40),"tailstart":(0,0,48),"tail1":(0,0,45),"tail2":(0,0,32),
-           "head":(38,8,-33),"chest":(25,0,-19),"frontleg0":(-24,0,0),"R_frontleg0":(-24,0,0),
-           "backleg0":(-19,0,0),"R_backleg0":(-19,0,0)}
-    for name,keys in [("sleep",[(1,sleep),(25,{**sleep,"chest":(28,0,-19)}),(49,sleep)]),
-                      ("wake",[(1,sleep),(13,{"head":(-16,0,2),"chest":(-7,0,0)}),(26,{})]),
-                      ("nuzzle",[(1,{}),(10,{"head":(20,0,9),"tail":(0,0,-19)}),(22,{})])]:
-        anim.action=bpy.data.actions.new(name)
-        for frame,pose in keys:
-            for bone in rig.pose.bones:
-                bone.rotation_mode="XYZ"
-                bone.rotation_euler=tuple(math.radians(a) for a in pose.get(bone.name,(0,0,0)))
-                bone.keyframe_insert("rotation_euler",frame=frame)
-        push(anim.action,name)
-    for tr in anim.nla_tracks: tr.mute=False
-    bpy.ops.export_scene.gltf(filepath=str(OUT/"dragon.glb"),export_format="GLB",export_animation_mode="NLA_TRACKS")
-    # Render the actual model as an art reference using its evaluated bounds.
-    for tr in anim.nla_tracks: tr.mute=tr.name!="sleep"
-    bpy.context.scene.frame_set(1)
-    mesh=next(o for o in bpy.data.objects if o.type=="MESH")
-    ev=mesh.evaluated_get(bpy.context.evaluated_depsgraph_get())
-    pts=[ev.matrix_world@Vector(v) for v in ev.bound_box]
-    center=sum(pts,Vector())/8
-    size=max(max(p[i] for p in pts)-min(p[i] for p in pts) for i in range(3))
-    bpy.ops.object.camera_add(location=center+Vector((1.3,-2.3,1.9))*size)
-    cam=bpy.context.object
-    cam.rotation_euler=(center-cam.location).to_track_quat('-Z','Y').to_euler()
-    cam.data.type="ORTHO"
-    cam.data.ortho_scale=size*1.55
-    cam.data.clip_start=size*.001
-    scene=bpy.context.scene
-    scene.camera=cam
-    scene.world=bpy.data.worlds.new("cream studio")
-    scene.world.color=(.65,.65,.65)
-    scene.render.engine="CYCLES"
-    scene.cycles.samples=4
-    scene.render.resolution_x=512
-    scene.render.resolution_y=512
-    scene.render.resolution_percentage=100
-    scene.render.filepath=str(ROOT/"art/dragon-reference.png")
-    bpy.ops.render.render(write_still=True)
-
 if __name__=="__main__":
-    dragon()
+    if "--scenery-only" not in sys.argv:
+        from build_dragon import build_dragon
+        build_dragon()
     cottage()
     outdoors()
-

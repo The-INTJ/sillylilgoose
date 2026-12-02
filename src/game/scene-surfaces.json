@@ -1,0 +1,34 @@
+{
+  "wallFace": -3.475,
+  "wallLayers": {
+    "print": 0.022,
+    "skirting": 0.145,
+    "post": 0.188,
+    "frame": 0.245,
+    "glass": 0.275,
+    "mullion": 0.34,
+    "crossbar": 0.36,
+    "sill": 0.55,
+    "shelf": 0.59,
+    "curtain": 0.47,
+    "tie": 0.53,
+    "cord": 0.39,
+    "pennant": 0.44
+  },
+  "topSurfaces": {
+    "subfloor": -0.022,
+    "boards": 0.012,
+    "rugBase": 0.064,
+    "rugBorder": 0.101,
+    "rugField": 0.128,
+    "stitch": 0.151,
+    "motif": 0.155,
+    "flowerCenter": 0.169,
+    "quilt": 0.74,
+    "patch": 0.763,
+    "upgradeQuilt": 0.793,
+    "shore": 0.12,
+    "water": 0.165,
+    "lily": 0.245
+  }
+}

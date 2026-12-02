@@ -26,6 +26,10 @@ child.stderr.on('data', (s) => {
   log = (log + s).slice(-12000);
 });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function capture(page, name) {
+  if (process.env.GOOSE_SCENE_CAPTURES)
+    await page.screenshot({ path: path.join(process.env.GOOSE_SCENE_CAPTURES, name + '.png') });
+}
 async function visit(page, target) {
   await page.getByRole('button', { name: 'places', exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: target, exact: true }).click();
@@ -39,6 +43,8 @@ async function interact(page, target, action) {
 }
 async function quest(page) {
   await interact(page, 'doorway', 'visit pond');
+  await page.getByRole('button', { name: 'walk to lily pond' }).waitFor();
+  await capture(page, 'pond-' + page.viewportSize().width);
   await interact(page, 'garden', 'plant seed');
   await interact(page, 'garden', 'water sprout');
   await interact(page, 'reeds', 'gather reeds');
@@ -49,7 +55,11 @@ async function quest(page) {
   await interact(page, 'doorway', 'visit pond');
   await interact(page, 'lily pond', 'float lily bed');
   await interact(page, 'lily pond', 'pet frog');
-  await expect(page.locator('.dragonName')).toContainText('lv. 2');
+  await expect
+    .poll(() =>
+      page.evaluate(async () => (await (await fetch('/api/v1/world')).json()).world.level),
+    )
+    .toBe(2);
 }
 try {
   let up = false;
@@ -85,13 +95,64 @@ try {
     } else await page.getByRole('button', { name: 'come inside' }).click();
     await page.getByRole('button', { name: 'walk to doorway' }).waitFor({ timeout: 60000 });
     await expect(page.locator('canvas')).toBeVisible();
+    await page.locator('canvas[data-pose="sleep"]').waitFor();
+    await capture(page, 'cottage-' + page.viewportSize().width);
     if (!mobile) {
+      await expect(page.getByRole('button', { name: 'journal', exact: true })).toHaveCount(0);
+      await page.keyboard.press('j');
+      await expect(page.getByRole('dialog')).toHaveCount(0);
       await page.keyboard.press('ArrowRight');
+      await expect(page.getByRole('dialog', { name: 'name your wittle fwend' })).toBeVisible();
+      await page.getByLabel('dragon name').fill('Pebble');
+      await page.getByRole('button', { name: 'that’s your name!' }).click();
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await page.keyboard.down('ArrowRight');
+      await page.waitForTimeout(550);
+      await page.keyboard.press('Space');
+      await page.waitForFunction(
+        () => document.querySelector('canvas')?.dataset.pose === 'airborne',
+      );
+      await page.keyboard.up('ArrowRight');
       await expect
         .poll(() =>
           page.evaluate(async () => (await (await fetch('/api/v1/world')).json()).world.pos[0]),
         )
-        .toBe(-3);
+        .toBeGreaterThan(-3);
+      await interact(page, 'upstairs', 'look upstairs');
+      await expect(
+        page.getByText(
+          'Pebble would love an upstairs...will need a lot of things to build that though!',
+        ),
+      ).toBeVisible();
+      await visit(page, 'doorway');
+      await page.getByRole('button', { name: /^visit pond/ }).click();
+      await expect(page.getByRole('dialog', { name: 'a little help from Claude' })).toBeVisible();
+      const handshake = await fetch(url + '/api/v1/connect', {
+        method: 'POST',
+        headers: { authorization: 'Bearer ' + creds.GOOSE_AGENT_KEY },
+      });
+      assert.equal(handshake.status, 200);
+      await page.getByRole('button', { name: 'back to the door' }).click();
+    } else {
+      await page.getByRole('button', { name: 'testing workbench' }).click();
+      await page.getByRole('checkbox', { name: 'Claude connected' }).click();
+      await expect(page.getByRole('checkbox', { name: 'Claude connected' })).toBeChecked();
+      await page.getByRole('button', { name: 'close panel' }).click();
+      await expect(page.getByRole('button', { name: 'journal', exact: true })).toBeVisible();
+      const pad = await page.getByLabel('movement pad').boundingBox();
+      await page.mouse.move(pad.x + pad.width * 0.85, pad.y + pad.height * 0.5);
+      await page.mouse.down();
+      await page.waitForTimeout(550);
+      await page.mouse.up();
+      await expect
+        .poll(() =>
+          page.evaluate(async () => (await (await fetch('/api/v1/world')).json()).world.pos[0]),
+        )
+        .toBeGreaterThan(-3.5);
+      await page.getByRole('button', { name: 'jump', exact: true }).click();
+      await page.waitForFunction(
+        () => document.querySelector('canvas')?.dataset.pose === 'airborne',
+      );
     }
     await quest(page);
     if (mobile) {
@@ -120,7 +181,7 @@ try {
       assert.equal((await credit()).receipt.balance, 5);
       assert.equal((await credit()).receipt.balance, 5);
       await page.getByRole('button', { name: 'come inside' }).click();
-      await expect(page.getByRole('heading', { name: 'hearthside cottage' })).toBeVisible();
+      await expect(page.getByText('at home', { exact: true })).toBeVisible();
       await interact(page, 'letters', 'read letters');
       await expect(page.getByRole('heading', { name: 'finished the sketch' })).toBeVisible();
       await page.getByRole('button', { name: 'visit pond provisions' }).click();

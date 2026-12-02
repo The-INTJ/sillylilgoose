@@ -39,6 +39,13 @@ after(async () => rm(dir, { recursive: true, force: true }));
 const agent = 'Bearer test-agent',
   dev = 'Bearer test-dev';
 test('roles, exactly-once earnings, concurrent spending and pet recovery', async () => {
+  assert.equal((await call('connect', {}, player)).status, 403);
+  assert.equal((await call('connect', {}, dev)).status, 403);
+  assert.equal((await call('play', { type: 'jump', revision: 0 }, player)).status, 409);
+  assert.equal((await call('connect', {}, agent)).data.connected, true);
+  const revision = (await call('world', null, player)).data.world.revision;
+  await call('connect', {}, agent);
+  assert.equal((await call('world', null, player)).data.world.revision, revision);
   assert.equal((await call('world')).status, 401);
   assert.equal((await call('help/earnings', null, agent)).status, 200);
   for (const [route, body, cred] of [

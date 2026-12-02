@@ -1,19 +1,20 @@
 # Little Lantern Pond
 
-Play as the original mint dragon in a small 3D cottage and garden. Grow a moonbell, gather reeds, weave a floating bed, and meet the first frog. Real-life task points buy optional additions to the world. The journal shows the playable quest and the next three regions.
+Play as the original mint dragon in a small 3D cottage and garden. Grow a moonbell, gather reeds, weave a floating bed, and meet the first frog. Real-life task points buy optional additions to the world. Her dragon discovers the world through its doors, furniture and residents. The developer journal shows the quest and the next three regions.
 
 ## Play and test locally
 
-Use Node 22, install with `npm ci`, and run `npm run preview`. Open **http://127.0.0.1:3028** and choose **come inside**. Tap a place pin or the ground, or use WASD / arrow keys to walk. Press E or tap the contextual action to interact. The places menu provides the same destinations on small screens or without WebGL.
+Use Node 22, install with `npm ci`, and run `npm run preview`. Open **http://127.0.0.1:3028** and choose **come inside**. Tap a place pin or the ground, or use WASD / arrow keys to walk. Hold a direction or drag the touch pad for continuous movement. Space or the jump button hops while moving. Press E or tap the contextual action to interact. The first movement prompts for a name if the legacy dragon has none. The places menu provides the same destinations on small screens or without WebGL.
 
-Choose **developer login** and use `GOOSE_TEST_PASSWORD` from the private `.goose-preview/credentials.json` file. If already signed in, open settings and switch login. The wrench opens a separate sandbox with character controls, crop time, points, inventory, upgrades, collision and grid toggles, quest presets, save/restore, and a JSON script runner. Load **the first lily** to run the full quest and inspect its results. The local preview remembers the login and saves to the ignored `.goose-preview` directory.
+Choose **developer login** and use `GOOSE_TEST_PASSWORD` from the private `.goose-preview/credentials.json` file. If already signed in, open settings and switch login. The wrench opens a separate sandbox with character controls, crop time, points, inventory, upgrades, collision, grid and Claude connection toggles, quest presets, save/restore, and a JSON script runner. Load **the first lily** to run the full quest and inspect its results. The local preview remembers the login and saves to the ignored `.goose-preview` directory.
 
 ## Connect an agent
 
-Agent requests use HTTPS and `Authorization: Bearer <key>`. Open `/api/v1/help` to discover routes for the supplied credential. Her agent can read the world, catalog, roadmap, and earning receipts, report completions, and exchange plain-text design notes. Spending belongs to the player.
+Agent requests use HTTPS and `Authorization: Bearer <key>`. Open `/api/v1/help` to discover routes for the supplied credential. Her agent can read the world, catalog, roadmap, and earning receipts, report completions, and exchange plain-text design notes. Spending belongs to the player. An authenticated POST to /api/v1/connect opens the outdoor door at zero points. The first valid earning also connects the pond, and existing earning receipts carry forward.
 
 ```bash
 curl -sS -H "Authorization: Bearer $SILLYGOOSE_KEY" "$SILLYGOOSE_URL/api/v1/help"
+curl -sS -X POST -H "Authorization: Bearer $SILLYGOOSE_KEY" "$SILLYGOOSE_URL/api/v1/connect"
 curl -sS -H "Authorization: Bearer $SILLYGOOSE_KEY" -H "Content-Type: application/json" \
   -d '{"completionId":"sketchbook-42","points":5,"label":"finished my sketch"}' \
   "$SILLYGOOSE_URL/api/v1/earnings"
@@ -49,4 +50,9 @@ Browser sign-in uses Firebase local persistence. A new tab starts the dragon at 
 - `npm run test:browser` launches an isolated preview and plays the quest through Chrome at desktop and phone sizes. Set `GOOSE_CHROME_CHANNEL` to select another installed Chromium channel.
 - To exercise the actual Firestore adapter, set `GOOSE_FIREBASE_PROJECT=demo-goose` and run `firebase emulators:exec --project demo-goose --config game.firebase.json --only firestore "node tests/firestore.mjs"`. This checks transactions and denial of direct reads.
 - Run `npm run lint` and `npm run build` before review. The design reference and Blender rebuild instructions are in the [visual system](art/STYLE.md).
+
+
+## Player and tester experiences
+
+The browser uses the role returned by verified world access. Add differences to the profile in [experience.mjs](src/game/experience.mjs). Its panel allowlist governs navigation, keyboard shortcuts and panel opening. The player gets the location marker, contextual actions and pocket controls. The tester also sees location details, the journal and workbench. Gameplay rules enforce the pond connection at the door, and the play endpoint enforces first-movement naming for the player. API permissions remain server-owned.
 

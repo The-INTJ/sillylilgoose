@@ -1,6 +1,7 @@
 import { createHash, timingSafeEqual, createHmac } from 'node:crypto';
 import {
   freshWorld,
+  fitToMap,
   applyAction,
   catalog,
   roadmap,
@@ -14,12 +15,19 @@ import {
   objective,
 } from '../world.mjs';
 import { transact, verifyToken, legacyPet, localPreview } from './store.mjs';
+import { dragonName, experienceFor, pondConnected } from '../experience.mjs';
 
 const digest = (x) => createHash('sha256').update(x).digest('hex');
 const equals = (a, b) =>
   Boolean(a && b) && timingSafeEqual(Buffer.from(digest(a)), Buffer.from(digest(b)));
 const localHost = (h) => ['localhost', '127.0.0.1', '[::1]'].includes(h);
 const topics = {
+  connect: {
+    routes: ['POST /api/v1/connect'],
+    example: {},
+    description:
+      'Connect Claude to her pond. Send the player-agent bearer key. Repeating this handshake is safe.',
+  },
   help: { routes: ['GET /api/v1/help/{topic}'], example: 'GET /api/v1/help/earnings' },
   world: {
     routes: ['GET /api/v1/world'],
@@ -56,7 +64,7 @@ const topics = {
   },
 };
 const perms = {
-  agent: ['help', 'world', 'catalog', 'roadmap', 'earnings', 'notes'],
+  agent: ['help', 'connect', 'world', 'catalog', 'roadmap', 'earnings', 'notes'],
   player: ['help', 'world', 'catalog', 'roadmap', 'earnings', 'play', 'migration'],
   tester: ['help', 'world', 'catalog', 'roadmap', 'play', 'dev', 'notes'],
   developer: ['help', 'world', 'catalog', 'roadmap', 'dev', 'notes'],
@@ -106,6 +114,9 @@ async function body(req) {
   }
   requireThat(obj && typeof obj === 'object' && !Array.isArray(obj), 'send a JSON object');
   return obj;
+}
+async function readWorld(tx, key) {
+  return fitToMap((await tx.get(key)) ?? freshWorld());
 }
 const safeInt = (x, max) => Number.isSafeInteger(x) && x >= 0 && x <= max;
 const cleanText = (x, n) => typeof x === 'string' && x.trim().length > 0 && x.length <= n;
@@ -185,6 +196,9 @@ export async function handle(req, parts) {
       return reply(
         {
           authentication: 'Authorization: Bearer <key>',
+          ...(role === 'agent'
+            ? { gettingStarted: 'POST /api/v1/connect to open the pond door.' }
+            : {}),
           topics: Object.fromEntries(allowed.map((t) => [t, '/api/v1/help/' + t])),
           preview: localPreview(),
         },
@@ -196,6 +210,21 @@ export async function handle(req, parts) {
     requireThat(perms[role].includes(topic), 'this credential cannot use that action', 403);
     const scope = ['tester', 'developer'].includes(role) ? 'sandbox' : 'player';
     const key = 'world-' + scope;
+    if (topic === 'connect') {
+      requireThat(method === 'POST', 'use POST', 405);
+      return reply(
+        await transact(async (tx) => {
+          const w = await readWorld(tx, key);
+          if (!pondConnected(w)) {
+            w.agentConnected = true;
+            w.revision++;
+            tx.set(key, w);
+          }
+          return { connected: true };
+        }),
+        topic,
+      );
+    }
     if (topic === 'roadmap') {
       requireThat(method === 'GET', 'use GET', 405);
       return reply({ levels: roadmap }, topic);
@@ -245,7 +274,7 @@ export async function handle(req, parts) {
     }
     if (topic === 'world' || topic === 'catalog') {
       requireThat(method === 'GET', 'use GET', 405);
-      const w = await transact(async (tx) => (await tx.get(key)) ?? freshWorld());
+      const w = await transact(async (tx) => await readWorld(tx, key));
       if (topic === 'catalog')
         return reply(
           {
@@ -283,16 +312,29 @@ export async function handle(req, parts) {
     const b = await body(req);
     if (topic === 'migration') {
       const existing = await transact((tx) => tx.get(key));
-      if (existing?.legacy?.stage === 'hatched') return reply({ imported: false }, topic);
-      const old = recover(await legacyPet());
+      if (existing?.legacy?.stage === 'hatched' && dragonName(existing))
+        return reply({ imported: false }, topic);
       const fallback = recover(b.local);
+      let old;
+      try {
+        old = recover(await legacyPet());
+      } catch (e) {
+        if (!fallback?.petName) throw e;
+      }
+      const candidates = [old, fallback].filter(Boolean);
       const pet =
-        old?.stage === 'hatched' ? old : fallback?.stage === 'hatched' ? fallback : old || fallback;
+        candidates.find((p) => p.stage === 'hatched' && p.petName) ??
+        candidates.find((p) => p.stage === 'hatched') ??
+        candidates[0];
       if (!pet) return reply({ imported: false }, topic);
       return reply(
         await transact(async (tx) => {
-          const w = (await tx.get(key)) ?? freshWorld();
-          if (w.legacy && (w.legacy.stage === 'hatched' || pet.stage !== 'hatched'))
+          const w = await readWorld(tx, key);
+          if (
+            w.legacy &&
+            ((w.legacy.stage === 'hatched' && (dragonName(w) || !pet.petName)) ||
+              pet.stage !== 'hatched')
+          )
             return { imported: false };
           w.legacy = pet;
           w.petName = pet.petName || w.petName;
@@ -328,7 +370,7 @@ export async function handle(req, parts) {
             );
             return { receipt: prev };
           }
-          const w = (await tx.get(key)) ?? freshWorld(),
+          const w = await readWorld(tx, key),
             balance = w.balance + b.points;
           requireThat(Number.isSafeInteger(balance), 'balance limit reached', 409);
           const number = ((await tx.get('award-count')) || 0) + 1;
@@ -344,6 +386,7 @@ export async function handle(req, parts) {
               .map((i) => i.id),
           };
           w.balance = balance;
+          w.agentConnected = true;
           w.latestAward = receipt;
           w.revision++;
           tx.set(key, w);
@@ -358,8 +401,10 @@ export async function handle(req, parts) {
     if (topic === 'play') {
       return reply(
         await transact(async (tx) => {
-          const w = (await tx.get(key)) ?? freshWorld();
+          const w = await readWorld(tx, key);
           requireThat(b.revision === w.revision, 'world changed, refresh before trying again', 409);
+          if (experienceFor(role).nameBeforeMoving && ['walk', 'move', 'jump'].includes(b.type))
+            requireThat(dragonName(w), 'name your wittle fwend', 409);
           const result = applyAction(w, b);
           tx.set(key, result.world);
           return result;
@@ -372,7 +417,7 @@ export async function handle(req, parts) {
       'send 1 to 64 steps',
     );
     const result = await transact(async (tx) => {
-      let w = (await tx.get(key)) ?? freshWorld(),
+      let w = await readWorld(tx, key),
         snapshot = await tx.get('sandbox-snapshot');
       const results = [];
       for (const [step, cmd] of b.steps.entries()) {

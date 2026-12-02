@@ -1,0 +1,124 @@
+import surfaces from './scene-surfaces.json' with { type: 'json' };
+export const WALK_SPEED = 3.35;
+export const JUMP = { gravity: 16, impulse: 5.65, takeoff: 0.1, landing: 0.17 };
+export const jumpDuration = JUMP.takeoff + (2 * JUMP.impulse) / JUMP.gravity + JUMP.landing;
+export function supportHeight(area, [x, z]) {
+  if (area !== 'cottage') return 0.045;
+  if (Math.abs(x + 3.35) < 0.92 && Math.abs(z + 0.5) < 1.12)
+    return surfaces.topSurfaces.patch + 0.015;
+  if (((x + 0.5) / 2.5) ** 2 + (z / 1.73) ** 2 <= 1) return surfaces.topSurfaces.rugField + 0.012;
+  return surfaces.topSurfaces.boards + 0.015;
+}
+export function sampleJump(age, launchFloor = 0, floor = launchFloor) {
+  const t = age - JUMP.takeoff;
+  if (t < 0) return { pose: 'takeoff', height: 0 };
+  const landing =
+    (JUMP.impulse +
+      Math.sqrt(Math.max(0, JUMP.impulse ** 2 + 2 * JUMP.gravity * (launchFloor - floor)))) /
+    JUMP.gravity;
+  if (t < landing)
+    return {
+      pose: 'airborne',
+      height: Math.max(0, launchFloor - floor + JUMP.impulse * t - 0.5 * JUMP.gravity * t * t),
+    };
+  return { pose: t < landing + JUMP.landing ? 'land' : null, height: 0 };
+}
+export const validPosition = (p) =>
+  Array.isArray(p) &&
+  p.length === 2 &&
+  p.every(Number.isFinite) &&
+  Math.abs(p[0]) <= 4.5 &&
+  Math.abs(p[1]) <= 2.5;
+export function walkable(area, x, z, collisions = true) {
+  if (!validPosition([x, z])) return false;
+  if (!collisions) return true;
+  if (area === 'cottage') {
+    const fireplace = Math.abs(x) < 1.03 && z < -1.88;
+    const bench = x > 2.19 && z < -1.48;
+    const stool = Math.hypot(x - 3.95, z + 1.28) < 0.44;
+    const stairs = x < -3.55 && z > 1.35;
+    return !(fireplace || bench || stool || stairs);
+  }
+  return (
+    ((x - 2.7) / 2.15) ** 2 + ((z + 1.28) / 1.6) ** 2 >= 1 &&
+    !(x > -3.65 && x < -1.15 && z < -1.13) &&
+    !(x > 0.55 && x < 2.38 && z > 1.96)
+  );
+}
+export function clearSegment(area, a, b, collisions = true) {
+  if (!validPosition(a) || !validPosition(b) || !walkable(area, ...b, collisions)) return false;
+  const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.045));
+  for (let i = 1; i < n; i++)
+    if (!walkable(area, a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n, collisions))
+      return false;
+  return true;
+}
+// Direct steering is continuous. Only obstacle routing uses a half-unit search lattice.
+export function pathTo(area, start, dest, collisions = true) {
+  if (!validPosition(dest) || !walkable(area, ...dest, collisions)) return null;
+  if (clearSegment(area, start, dest, collisions))
+    return String(start) === String(dest) ? [] : [dest];
+  const grid = [];
+  for (let x = -4.5; x <= 4.5; x += 0.5) for (let z = -2.5; z <= 2.5; z += 0.5) grid.push([x, z]);
+  grid.sort(
+    (a, b) =>
+      Math.hypot(a[0] - start[0], a[1] - start[1]) - Math.hypot(b[0] - start[0], b[1] - start[1]),
+  );
+  const first = grid.find((p) => clearSegment(area, start, p, collisions));
+  if (!first) return null;
+  const queue = [first],
+    previous = new Map([[String(first), null]]);
+  for (let i = 0; i < queue.length; i++) {
+    const cell = queue[i];
+    if (clearSegment(area, cell, dest, collisions)) {
+      const result = [dest];
+      for (let c = cell; c; c = previous.get(String(c))) result.unshift(c);
+      return result;
+    }
+    for (const [dx, dz] of [
+      [0.5, 0],
+      [-0.5, 0],
+      [0, 0.5],
+      [0, -0.5],
+    ]) {
+      const p = [cell[0] + dx, cell[1] + dz];
+      if (!previous.has(String(p)) && clearSegment(area, cell, p, collisions)) {
+        previous.set(String(p), cell);
+        queue.push(p);
+      }
+    }
+  }
+  return null;
+}
+export function moveAlong(area, pos, direction, dt, collisions) {
+  const length = Math.hypot(...direction);
+  if (!length) return pos;
+  const step = (Math.min(0.05, dt) * WALK_SPEED) / Math.max(1, length);
+  const x = Math.max(-4.5, Math.min(4.5, pos[0] + direction[0] * step)),
+    z = Math.max(-2.5, Math.min(2.5, pos[1] + direction[1] * step));
+  if (clearSegment(area, pos, [x, z], collisions)) return [x, z];
+  if (clearSegment(area, pos, [x, pos[1]], collisions) && x !== pos[0]) return [x, pos[1]];
+  if (clearSegment(area, pos, [pos[0], z], collisions)) return [pos[0], z];
+  return pos;
+}
+// Keep only the endpoints of straight, unobstructed runs for checkpoint writes.
+export function recordStep(points, from, to, area, collisions) {
+  if (!points.length) points.push(from);
+  if (points.length > 1) {
+    const a = points.at(-2),
+      b = points.at(-1);
+    const ux = b[0] - a[0],
+      uz = b[1] - a[1],
+      vx = to[0] - b[0],
+      vz = to[1] - b[1];
+    if (
+      ux * vx + uz * vz >= 0 &&
+      Math.abs(ux * vz - uz * vx) < 0.0001 &&
+      clearSegment(area, a, to, collisions)
+    ) {
+      points[points.length - 1] = to;
+      return;
+    }
+  }
+  points.push(to);
+}

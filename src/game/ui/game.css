@@ -544,3 +544,61 @@
     display: none;
   }
 }
+
+.discovery .gameHeader {
+  justify-content: flex-end;
+}
+.discovery .placeHeading {
+  top: clamp(1.6rem, 3vw, 2.7rem);
+}
+.discovery .actionBar {
+  margin-left: auto;
+}
+.touchStick {
+  display: none;
+}
+.drawer form label,
+.drawer form input {
+  display: block;
+  margin-bottom: 0.75rem;
+}
+.drawer code {
+  display: block;
+  overflow-wrap: anywhere;
+  font-size: 0.85rem;
+}
+@media (pointer: coarse) {
+  .touchStick {
+    width: 66px;
+    height: 66px;
+    border: 1px solid var(--line);
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    touch-action: none;
+    user-select: none;
+    background: #fff3dccc;
+    color: var(--plum);
+  }
+  .detailed .touchStick {
+    position: absolute;
+    bottom: 75px;
+    left: 0;
+  }
+  .goose .placePin::after {
+    content: '';
+    position: absolute;
+    inset: -7px;
+    border-radius: 50%;
+  }
+}
+.discovery .toolShelf button span {
+  display: none;
+}
+.discovery .toolShelf button {
+  min-width: 42px;
+  min-height: 42px;
+}
+.placePin.hasLetter {
+  background: var(--coral);
+}

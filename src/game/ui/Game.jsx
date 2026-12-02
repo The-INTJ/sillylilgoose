@@ -27,8 +27,11 @@ import {
   Wrench,
   X,
 } from 'lucide-react';
-import { catalog, roadmap, spots, labels, near, objective, verb, walkable } from '../world.mjs';
+import { catalog, roadmap, spots, labels, near, objective, verb } from '../world.mjs';
 import Workbench from './Workbench';
+import { useTravel } from './useTravel';
+import { experienceFor, dragonName, pondConnected } from '../experience.mjs';
+import { ArrowUpFromLine } from 'lucide-react';
 import './game.css';
 const WorldScene = dynamic(() => import('./WorldScene'), {
   ssr: false,
@@ -36,6 +39,8 @@ const WorldScene = dynamic(() => import('./WorldScene'), {
 });
 const locationName = { cottage: 'hearthside cottage', pond: 'little lantern pond' };
 const tabs = {
+  name: 'name your wittle fwend',
+  connect: 'a little help from Claude',
   journal: 'field journal',
   pockets: 'my pockets',
   shop: 'pond provisions',
@@ -227,11 +232,17 @@ export default function Game() {
     [ready, setReady] = useState(false);
   const [error, setError] = useState(''),
     [speech, setSpeech] = useState(''),
-    [panel, setPanel] = useState(''),
+    [panel, setPanelState] = useState(''),
     [selected, setSelected] = useState(null),
     [now, setNow] = useState(Date.now);
   const [reduced, setReduced] = useState(false),
     [busy, setBusy] = useState(false);
+  const experience = experienceFor(role);
+  const setPanel = useCallback(
+    (id) => setPanelState(experience.panels.includes(id) ? id : ''),
+    [experience],
+  );
+  const [draftName, setDraftName] = useState('');
   const lock = useRef(false),
     current = useRef(null),
     generation = useRef(0),
@@ -247,12 +258,15 @@ export default function Game() {
     const serial = ++generation.current;
     current.current = null;
     setWorld(null);
-    setPanel('');
+    setPanelState('');
     setError('');
     try {
       const data = await api('world');
       if (serial !== generation.current) return;
-      if (data.role === 'player' && data.world.legacy?.stage !== 'hatched') {
+      if (
+        experienceFor(data.role).recoverPet &&
+        (data.world.legacy?.stage !== 'hatched' || !dragonName(data.world))
+      ) {
         let local = null;
         try {
           local = JSON.parse(localStorage.getItem('pet-state:current') || 'null');
@@ -264,7 +278,7 @@ export default function Game() {
           setError('pet history is waiting to sync. reopen settings to retry.');
         }
       }
-      if (data.role === 'player' && !sessionStorage.getItem('goose-awake')) {
+      if (experienceFor(data.role).startAtHome && !sessionStorage.getItem('goose-awake')) {
         if (data.world.area !== 'cottage' || data.world.pose !== 'sleep') {
           try {
             data.world = (await api('play', { type: 'home', revision: data.world.revision })).world;
@@ -335,7 +349,7 @@ export default function Game() {
         }
       }
     };
-    const timer = setInterval(poll, role === 'tester' ? 900 : 3500),
+    const timer = setInterval(poll, experience.pollMs),
       clock = setInterval(() => setNow(Date.now()), 1000);
     window.addEventListener('focus', poll);
     return () => {
@@ -344,16 +358,18 @@ export default function Game() {
       clearInterval(clock);
       window.removeEventListener('focus', poll);
     };
-  }, [active, role, update, enter]);
+  }, [active, experience, update, enter]);
   useEffect(() => {
     if (!speech) return;
-    const timer = setTimeout(() => setSpeech(''), 3300);
+    const timer = setTimeout(() => setSpeech(''), Math.max(3300, speech.length * 65));
     return () => clearTimeout(timer);
   }, [speech]);
   useEffect(() => {
     if (!panel) return;
     lastFocus.current = document.activeElement;
-    drawerRef.current?.focus();
+    const focusTarget =
+      panel === 'name' ? drawerRef.current?.querySelector('input') : drawerRef.current;
+    focusTarget?.focus();
     return () => lastFocus.current?.focus?.();
   }, [panel]);
   const act = useCallback(
@@ -363,11 +379,20 @@ export default function Game() {
       setBusy(true);
       setError('');
       try {
-        const r = await api('play', { ...cmd, revision: current.current.revision });
+        const send = () => api('play', { ...cmd, revision: current.current.revision });
+        let r;
+        try {
+          r = await send();
+        } catch (e) {
+          if (cmd.type !== 'move' || e.status !== 409) throw e;
+          update((await api('world')).world);
+          r = await send();
+        }
         update(r.world);
-        if (cmd.type !== 'walk') setSpeech(r.message);
+        if (!['walk', 'move'].includes(cmd.type)) setSpeech(r.message);
         if (cmd.target === 'door' && cmd.type === 'interact') setSelected(null);
         if (cmd.target === 'mail' && cmd.type === 'interact') setPanel('mail');
+        return r;
       } catch (e) {
         setError(e.message);
         if (e.status === 409) {
@@ -380,80 +405,79 @@ export default function Game() {
         setBusy(false);
       }
     },
-    [update],
+    [update, setPanel],
   );
-  const walk = useCallback(
-    (pos) => {
-      setSelected(null);
-      if (
-        current.current &&
-        (!current.current.collisions || walkable(current.current.area, ...pos))
-      )
-        act({ type: 'walk', pos });
-    },
-    [act],
-  );
-  const choose = useCallback(
-    (target) => {
-      setSelected(target);
-      setPanel('');
-      act({ type: 'walk', target });
-    },
-    [act],
-  );
+  const allowMotion = useCallback(() => {
+    if (!current.current) return false;
+    if (experience.nameBeforeMoving && !dragonName(current.current)) {
+      setPanel('name');
+      return false;
+    }
+    return true;
+  }, [experience, setPanel]);
+  const travel = useTravel({ world, current, act, allowMotion, panel });
+  const walk = (pos) => {
+    setSelected(null);
+    travel.travelTo(pos);
+  };
+  const choose = (target) => {
+    setPanel('');
+    setSelected(target);
+    travel.travelTo(spots[current.current.area][target]);
+  };
+  const pos = travel.nearPos ?? world?.pos;
   const closest =
     world &&
     Object.entries(spots[world.area])
-      .filter(([, p]) => near(world.pos, p))
+      .filter(([, p]) => near(pos, p))
       .sort(
         (a, b) =>
-          Math.hypot(a[1][0] - world.pos[0], a[1][1] - world.pos[1]) -
-          Math.hypot(b[1][0] - world.pos[0], b[1][1] - world.pos[1]),
+          Math.hypot(a[1][0] - pos[0], a[1][1] - pos[1]) -
+          Math.hypot(b[1][0] - pos[0], b[1][1] - pos[1]),
       )[0]?.[0];
   const target =
-    world && selected && spots[world.area][selected] && near(world.pos, spots[world.area][selected])
+    world && selected && spots[world.area][selected] && near(pos, spots[world.area][selected])
       ? selected
       : closest;
+  const interact = async () => {
+    if (!target) return;
+    travel.stop();
+    await travel.flush();
+    if (
+      target === 'door' &&
+      current.current.area === 'cottage' &&
+      !pondConnected(current.current)
+    ) {
+      setPanel('connect');
+      return;
+    }
+    await act({ type: 'interact', target });
+  };
   useEffect(() => {
-    const offsets = {
-      ArrowUp: [0, -0.5],
-      w: [0, -0.5],
-      ArrowDown: [0, 0.5],
-      s: [0, 0.5],
-      ArrowLeft: [-0.5, 0],
-      a: [-0.5, 0],
-      ArrowRight: [0.5, 0],
-      d: [0.5, 0],
-    };
-    let nextMove = 0;
     const key = (e) => {
       if (e.key === 'Escape') {
         setPanel('');
         return;
       }
       if (
-        !current.current ||
+        !world ||
         panel ||
+        e.repeat ||
         e.ctrlKey ||
         e.metaKey ||
         e.altKey ||
-        ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)
+        /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)
       )
         return;
-      const offset = offsets[e.key];
-      if (offset) {
+      if (e.key.toLowerCase() === 'e') {
         e.preventDefault();
-        if (Date.now() < nextMove) return;
-        nextMove = Date.now() + 115;
-        walk(current.current.pos.map((v, i) => v + offset[i]));
-      } else if (e.key.toLowerCase() === 'e' && target) {
-        e.preventDefault();
-        act({ type: 'interact', target });
-      } else if (e.key.toLowerCase() === 'j') setPanel('journal');
+        void interact();
+      }
+      if (e.key.toLowerCase() === 'j' && experience.panels.includes('journal')) setPanel('journal');
     };
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
-  }, [walk, act, panel, target]);
+  });
   const run = async (steps) => {
     const r = await api('dev', { steps });
     update(r.world);
@@ -479,11 +503,14 @@ export default function Game() {
   const unread = Boolean(world.latestAward && world.latestAward.id !== world.seenAward);
   const title = locationName[world.area];
   return (
-    <main className={'goose game ' + world.area}>
+    <main
+      className={'goose game ' + world.area + (experience.showDetails ? ' detailed' : ' discovery')}
+    >
       <div className="canvasWrap">
         <SceneBoundary>
           <WorldScene
             world={world}
+            driver={travel.driver}
             selected={selected}
             onSpot={choose}
             onWalk={walk}
@@ -493,12 +520,14 @@ export default function Game() {
         </SceneBoundary>
       </div>
       <header className="gameHeader">
-        <div className="brand">
-          <span className="brandMark">
-            <Leaf size={21} />
-          </span>
-          <span>little lantern pond</span>
-        </div>
+        {experience.showBrand && (
+          <div className="brand">
+            <span className="brandMark">
+              <Leaf size={21} />
+            </span>
+            <span>little lantern pond</span>
+          </div>
+        )}
         <div className="headerTools">
           <button
             className="wallet"
@@ -506,12 +535,12 @@ export default function Game() {
             onClick={() => setPanel('shop')}
           >
             <Coins size={17} />
-            {world.balance}
+            {experience.showDetails && world.balance}
           </button>
           <button aria-label="settings" title="settings" onClick={() => setPanel('settings')}>
             <Settings2 size={18} />
           </button>
-          {role === 'tester' && (
+          {experience.panels.includes('dev') && (
             <button
               aria-label="testing workbench"
               title="testing workbench"
@@ -527,13 +556,17 @@ export default function Game() {
           <span className="rule" />
           {world.area === 'cottage' ? 'at home' : 'in the garden'}
         </div>
-        <h1>{title}</h1>
-        <div className="dragonName">
-          <span className="levelDot" />
-          {world.petName} <span>·</span> lv. {world.level}
-        </div>
+        {experience.showDetails && (
+          <>
+            <h1>{title}</h1>
+            <div className="dragonName">
+              <span className="levelDot" />
+              {world.petName} <span>·</span> lv. {world.level}
+            </div>
+          </>
+        )}
       </div>
-      {unread && world.area === 'cottage' && (
+      {unread && experience.showDetails && world.area === 'cottage' && (
         <button className="mailNotice" onClick={() => choose('mail')}>
           <Mail size={17} /> a letter by the door
         </button>
@@ -548,37 +581,70 @@ export default function Game() {
         ) : null}
       </div>
       <footer className="playFooter">
-        <button className="questCard" onClick={() => setPanel('journal')}>
-          <span className="questIcon">
-            <Sprout size={21} />
-          </span>
-          <span>
-            <small>field journal</small>
-            <strong>{world.level >= 2 ? 'a frog at home' : 'the first lily'}</strong>
-          </span>
-          <ChevronRight size={15} />
-        </button>
+        {experience.panels.includes('journal') && (
+          <button className="questCard" onClick={() => setPanel('journal')}>
+            <span className="questIcon">
+              <Sprout size={21} />
+            </span>
+            <span>
+              <small>field journal</small>
+              <strong>{world.level >= 2 ? 'a frog at home' : 'the first lily'}</strong>
+            </span>
+            <ChevronRight size={15} />
+          </button>
+        )}
+        <div
+          className="touchStick"
+          aria-label="movement pad"
+          onPointerDown={(e) => {
+            e.currentTarget.setPointerCapture(e.pointerId);
+            const r = e.currentTarget.getBoundingClientRect();
+            travel.steer(
+              (e.clientX - r.left - r.width / 2) / (r.width / 2),
+              (e.clientY - r.top - r.height / 2) / (r.height / 2),
+            );
+          }}
+          onPointerMove={(e) => {
+            if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+              const r = e.currentTarget.getBoundingClientRect();
+              travel.steer(
+                (e.clientX - r.left - r.width / 2) / (r.width / 2),
+                (e.clientY - r.top - r.height / 2) / (r.height / 2),
+              );
+            }
+          }}
+          onLostPointerCapture={() => travel.steer(0, 0)}
+        >
+          <Compass size={32} />
+        </div>
         <div className="actionBar">
           {target && (
-            <button
-              disabled={busy}
-              className="primary interact"
-              onClick={() => act({ type: 'interact', target })}
-            >
+            <button disabled={busy} className="primary interact" onClick={interact}>
               {verb(world, target, now)} <kbd>E</kbd>
             </button>
           )}
           <div className="toolShelf">
+            <button
+              className="jumpControl"
+              aria-label="jump"
+              title="jump (space)"
+              onClick={travel.jump}
+            >
+              <ArrowUpFromLine size={19} />
+              <span>jump</span>
+            </button>
             {[
               [Compass, 'places', 'places'],
               [PackageOpen, 'pockets', 'pockets'],
               [BookOpen, 'journal', 'journal'],
-            ].map(([Icon, id, name]) => (
-              <button key={id} onClick={() => setPanel(id)} aria-label={name}>
-                <Icon size={19} />
-                <span>{name}</span>
-              </button>
-            ))}
+            ]
+              .filter(([, id]) => experience.panels.includes(id))
+              .map(([Icon, id, name]) => (
+                <button key={id} onClick={() => setPanel(id)} aria-label={name}>
+                  <Icon size={19} />
+                  <span>{name}</span>
+                </button>
+              ))}
           </div>
         </div>
       </footer>
@@ -618,6 +684,57 @@ export default function Game() {
                 <X size={20} />
               </button>
             </header>
+            {panel === 'name' && (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const r = await act({ type: 'name', name: draftName });
+                  if (r) {
+                    setDraftName('');
+                    setPanel('');
+                  }
+                }}
+              >
+                <label>
+                  dragon name
+                  <input
+                    autoFocus
+                    maxLength={40}
+                    required
+                    value={draftName}
+                    onChange={(e) => setDraftName(e.target.value)}
+                  />
+                </label>
+                <button className="primary" disabled={busy || !draftName.trim()}>
+                  that’s your name!
+                </button>
+                {error && <p role="alert">{error}</p>}
+              </form>
+            )}
+            {panel === 'connect' && (
+              <>
+                {pondConnected(world) ? (
+                  <>
+                    <p>Claude found the pond. the door is open!</p>
+                    <button onClick={() => setPanel('')}>back to the door</button>
+                  </>
+                ) : (
+                  <>
+                    <p>
+                      connect your Claude to open the pond door. give Claude the key Drew sent you
+                      and this request.
+                    </p>
+                    <code>
+                      POST {typeof window !== 'undefined' ? window.location.origin : ''}
+                      /api/v1/connect
+                    </code>
+                    <p>
+                      use the key as a bearer token. the door opens as soon as Claude checks in.
+                    </p>
+                  </>
+                )}
+              </>
+            )}
             {panel === 'journal' && (
               <>
                 <div
@@ -692,7 +809,7 @@ export default function Game() {
             )}
             {panel === 'mail' && (
               <Letters
-                player={role === 'player'}
+                player={experience.readReceipts}
                 latest={world.latestAward}
                 onShop={() => setPanel('shop')}
               />
@@ -700,8 +817,9 @@ export default function Game() {
             {panel === 'settings' && (
               <>
                 <p>
-                  <CircleHelp size={17} /> tap the floor or use WASD / arrow keys to walk. choose a
-                  map pin to approach it, then press E or tap the action.
+                  <CircleHelp size={17} /> tap the floor, drag the movement pad, or hold WASD /
+                  arrows to walk. press space or tap jump to hop. choose a map pin to approach it,
+                  then press E or tap the action.
                 </p>
                 <p>
                   <MoonStar size={17} /> motion follows your device preference.
@@ -714,7 +832,9 @@ export default function Game() {
                 </button>
               </>
             )}
-            {panel === 'dev' && role === 'tester' && <Workbench world={world} run={run} />}
+            {panel === 'dev' && experience.panels.includes('dev') && (
+              <Workbench world={world} run={run} />
+            )}
           </section>
         </div>
       )}

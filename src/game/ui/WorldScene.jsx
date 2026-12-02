@@ -4,10 +4,24 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Html, useGLTF } from '@react-three/drei';
 import { AnimationMixer, Box3, LoopOnce, Vector3 } from 'three';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
-import { Flower2, Hammer, Mail, DoorOpen, Sprout, Waves, Wheat, Moon, Flame } from 'lucide-react';
-import { spots, labels, isRipe } from '../world.mjs';
+import {
+  Flower2,
+  Hammer,
+  Mail,
+  DoorOpen,
+  Sprout,
+  Waves,
+  Wheat,
+  Moon,
+  Flame,
+  Footprints,
+} from 'lucide-react';
+import { jumpDuration, sampleJump, supportHeight } from '../navigation.mjs';
+import surfaces from '../scene-surfaces.json';
+import { spots, labels, isRipe, near } from '../world.mjs';
 
 const icons = {
+  upstairs: Footprints,
   garden: Sprout,
   bench: Hammer,
   mail: Mail,
@@ -55,7 +69,7 @@ function Flower({ x, z, color }) {
   );
 }
 function Scenery({ area, world, now }) {
-  const { scene } = useGLTF('/game/' + area + '.glb');
+  const { scene } = useGLTF('/game/' + area + '.glb?v=2');
   useEffect(() => {
     scene.traverse((o) => {
       if (o.isMesh) {
@@ -105,7 +119,7 @@ function Scenery({ area, world, now }) {
             </mesh>
           </group>
           {world.owned.includes('quilt') && (
-            <mesh position={[-3.35, 0.765, -0.25]}>
+            <mesh position={[-3.35, surfaces.topSurfaces.upgradeQuilt - 0.03, -0.25]}>
               <boxGeometry args={[1.74, 0.06, 1.41]} />
               <meshStandardMaterial color="#c86386" />
             </mesh>
@@ -116,15 +130,17 @@ function Scenery({ area, world, now }) {
   );
 }
 
-function GameStage({ world, onWalk, onSpot, selected, now, reduced }) {
-  const dragon = useGLTF('/game/dragon.glb');
+function GameStage({ world, driver, onWalk, onSpot, selected, now, reduced }) {
+  const dragon = useGLTF('/game/dragon.glb?v=2');
   const { model, mixer, actions, scale, base } = useMemo(() => {
     const model = clone(dragon.scene);
     model.traverse((o) => {
       if (o.isMesh) {
         o.castShadow = true;
         o.material = o.material.clone();
-        o.material.emissiveIntensity = 0.18;
+        o.material.metalness = 0;
+        o.material.roughness = 0.88;
+        o.material.emissiveIntensity = 0.1;
       }
     });
     model.updateMatrixWorld(true);
@@ -134,7 +150,7 @@ function GameStage({ world, onWalk, onSpot, selected, now, reduced }) {
     const actions = Object.fromEntries(dragon.animations.map((a) => [a.name, mixer.clipAction(a)]));
     return { model, mixer, actions, scale, base: -bounds.min.y * scale };
   }, [dragon]);
-  const { camera, size } = useThree();
+  const { camera, size, gl } = useThree();
   const actor = useRef(null),
     motion = useRef(null),
     currentClip = useRef(''),
@@ -154,7 +170,9 @@ function GameStage({ world, onWalk, onSpot, selected, now, reduced }) {
   if (!motion.current) motion.current = motionState();
   useEffect(() => {
     const m = motion.current;
-    const incoming = world.events.filter((e) => e.seq > lastSeq.current);
+    const incoming = world.events.filter(
+      (e) => e.seq > lastSeq.current && (!e.source || e.source !== driver.current.source),
+    );
     if (incoming.length) {
       if (incoming[0].seq > lastSeq.current + 1) {
         const first = incoming[0];
@@ -200,7 +218,10 @@ function GameStage({ world, onWalk, onSpot, selected, now, reduced }) {
         m.x = ev.pos[0];
         m.z = ev.pos[1];
       }
-      if (ev.type === 'walk') {
+      if (ev.type === 'jump') {
+        m.jumpAge = 0;
+        m.pause = jumpDuration;
+      } else if (ev.type === 'walk' || ev.type === 'move') {
         if (m.pose === 'sleep' && ev.path?.length) {
           m.pose = 'wake';
           m.pause = reduced ? 0 : 0.32;
@@ -237,30 +258,64 @@ function GameStage({ world, onWalk, onSpot, selected, now, reduced }) {
       }
     }
     if (!m.queue.length && !m.trail.length && !m.pause) m.pose = world.pose;
-    if (m.area !== area) setArea(m.area);
-    if (actor.current) {
-      const inBed = m.area === 'cottage' && Math.abs(m.x + 3.35) < 0.9 && Math.abs(m.z + 0.5) < 1.1;
-      const bed = inBed ? 0.79 : 0.13;
-      const asleep = m.pose === 'sleep';
-      actor.current.position.set(m.x, bed + base * (asleep ? 0.76 : 1), m.z);
-      actor.current.rotation.set(asleep ? -0.4 : 0, m.face, asleep ? -1.05 : 0);
-      actor.current.scale.set(scale * (asleep ? 1.03 : 1), scale * (asleep ? 0.68 : 1), scale);
+    let height = 0;
+    if (m.jumpAge != null) {
+      m.jumpAge += dt;
+      const jump = sampleJump(m.jumpAge);
+      height = jump.height;
+      m.pose = jump.pose ?? world.pose;
+      if (!m.pause) m.jumpAge = null;
     }
-    const clip = m.pose === 'idle' ? '' : m.pose;
+    const local = driver.current;
+    if (local.active && local.area === world.area) {
+      m.x = local.pos[0];
+      m.z = local.pos[1];
+      m.face = local.face;
+      m.pose = local.pose;
+      m.area = local.area;
+      height = local.height;
+      m.trail = [];
+      m.queue = [];
+    }
+    if (m.area !== area) {
+      setArea(m.area);
+      cameraReady.current = false;
+    }
+    if (actor.current) {
+      const floor = supportHeight(m.area, [m.x, m.z]);
+      const asleep = m.pose === 'sleep';
+      const curlTarget = asleep ? 1 : 0;
+      m.curl =
+        (m.curl ?? curlTarget) + (curlTarget - (m.curl ?? curlTarget)) * Math.min(1, dt * 12);
+      m.yaw ??= m.face;
+      const turn = Math.atan2(Math.sin(m.face - m.yaw), Math.cos(m.face - m.yaw));
+      m.yaw += turn * (reduced ? 1 : 1 - Math.exp(-dt * 18));
+      m.ground =
+        height > 0
+          ? floor
+          : (m.ground ?? floor) + (floor - (m.ground ?? floor)) * Math.min(1, dt * 14);
+      actor.current.position.set(m.x, height + m.ground + base * (asleep ? 0.76 : 1), m.z);
+      actor.current.rotation.set(-0.4 * m.curl, m.yaw, -1.05 * m.curl);
+      actor.current.scale.set(scale * (1 + 0.03 * m.curl), scale * (1 - 0.32 * m.curl), scale);
+    }
+    const clip = m.pose;
+    if (clip === 'walk' && actions.walk)
+      actions.walk.setEffectiveTimeScale((local.active ? local.speed || 3.35 : 4.8) / 1.28);
     if (clip !== currentClip.current) {
       const prev = actions[currentClip.current];
       prev?.fadeOut(0.1);
       const next = actions[clip];
       if (next) {
-        if (['wake', 'nuzzle'].includes(clip)) {
+        if (['wake', 'nuzzle', 'takeoff', 'land'].includes(clip)) {
           next.setLoop(LoopOnce, 1);
           next.clampWhenFinished = true;
         }
         next.reset().fadeIn(0.12).play();
       }
       currentClip.current = clip;
+      gl.domElement.dataset.pose = clip;
     }
-    mixer.update(reduced ? 0 : dt);
+    mixer.update(reduced && ['idle', 'sleep'].includes(clip) ? 0 : dt);
     const narrow = size.width < 650;
     const cx = m.x * (narrow ? 0.81 : 0.26),
       cz = m.z * (narrow ? 0.55 : 0.28);
@@ -277,7 +332,9 @@ function GameStage({ world, onWalk, onSpot, selected, now, reduced }) {
         intensity={2.0}
         color="#ffefd8"
         castShadow
-        shadow-mapSize={[1024, 1024]}
+        shadow-mapSize={[2048, 2048]}
+        shadow-camera-near={0.5}
+        shadow-camera-far={28}
         shadow-camera-left={-9}
         shadow-camera-right={9}
         shadow-camera-top={8}
@@ -301,7 +358,7 @@ function GameStage({ world, onWalk, onSpot, selected, now, reduced }) {
         position={[0, 0.02, 0]}
         onClick={(e) => {
           e.stopPropagation();
-          onWalk([Math.round(e.point.x * 2) / 2, Math.round(e.point.z * 2) / 2]);
+          onWalk([e.point.x, e.point.z]);
         }}
       >
         <planeGeometry args={[11, 8]} />
@@ -312,12 +369,18 @@ function GameStage({ world, onWalk, onSpot, selected, now, reduced }) {
         return (
           <Html
             key={area + id}
-            position={[x, id === 'quilt' ? 1.85 : 0.85, z]}
+            position={[x, near(world.pos, [x, z]) ? (id === 'quilt' ? 2.35 : 2.05) : 0.85, z]}
             center
             zIndexRange={[3, 2]}
           >
             <button
-              className={'placePin ' + (selected === id ? 'chosen' : '')}
+              className={
+                'placePin ' +
+                (selected === id ? 'chosen ' : '') +
+                (id === 'mail' && world.latestAward?.id !== world.seenAward && world.latestAward
+                  ? 'hasLetter'
+                  : '')
+              }
               title={labels[id]}
               aria-label={'walk to ' + labels[id]}
               onClick={() => onSpot(id)}
@@ -335,7 +398,7 @@ export default function WorldScene(props) {
     <Canvas
       shadows
       orthographic
-      camera={{ position: [0, 10, 10], near: 0.01, far: 100, zoom: 75 }}
+      camera={{ position: [0, 10, 10], near: 1, far: 32, zoom: 75 }}
       dpr={[1, 1.6]}
       gl={{ alpha: true, antialias: true }}
       fallback={<p>use the places menu to explore</p>}

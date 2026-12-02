@@ -1,3 +1,6 @@
+import { clearSegment, pathTo, validPosition, walkable } from './navigation.mjs';
+export { pathTo, walkable } from './navigation.mjs';
+import { dragonName, pondConnected } from './experience.mjs';
 export const catalog = [
   {
     id: 'quilt',
@@ -53,11 +56,19 @@ export const roadmap = [
   },
 ];
 export const spots = {
-  cottage: { quilt: [-3.5, 0], hearth: [0, -1.5], bench: [3, -1], mail: [4, 1.5], door: [4.5, 0] },
+  cottage: {
+    quilt: [-3.5, 0],
+    hearth: [0, -1.5],
+    bench: [3, -0.5],
+    mail: [4, 1.5],
+    door: [4.5, 0],
+    upstairs: [-3, 2],
+  },
   pond: { door: [-4.5, 0], garden: [-2.5, -1], reeds: [1.5, 1.5], water: [2.5, 0.5] },
 };
 export const labels = {
   quilt: 'quilt',
+  upstairs: 'upstairs',
   hearth: 'hearth',
   bench: 'workbench',
   mail: 'letters',
@@ -101,63 +112,16 @@ export function freshWorld() {
     events: [],
   };
 }
-export function walkable(area, x, z) {
-  if (
-    !Number.isFinite(x) ||
-    !Number.isFinite(z) ||
-    !Number.isInteger(x * 2) ||
-    !Number.isInteger(z * 2) ||
-    Math.abs(x) > 4.5 ||
-    Math.abs(z) > 2.5
-  )
-    return false;
-  if (area === 'cottage')
-    return !(z <= -2 && (Math.abs(x) < 1 || x >= 2.5)) && !(x <= -4 && z >= 1.5);
-  return (
-    !(x >= 1 && x <= 4.5 && z <= 0 && ((x - 2.7) / 2.2) ** 2 + ((z + 1.28) / 1.65) ** 2 < 1) &&
-    !(x >= -3.5 && x <= -1.5 && z <= -1.5) &&
-    !(x >= 0.5 && x <= 2.5 && z >= 2)
-  );
-}
-export function pathTo(area, start, dest, collisions = true) {
-  if (
-    !Array.isArray(dest) ||
-    dest.length !== 2 ||
-    dest.some((v) => !Number.isFinite(v) || !Number.isInteger(v * 2)) ||
-    Math.abs(dest[0]) > 4.5 ||
-    Math.abs(dest[1]) > 2.5
-  )
-    return null;
-  const queue = [start],
-    previous = new Map([[String(start), null]]);
-  for (let i = 0; i < queue.length; i++) {
-    const cell = queue[i];
-    if (String(cell) === String(dest)) {
-      const path = [];
-      for (let c = cell; previous.get(String(c)); c = previous.get(String(c))) path.unshift(c);
-      return path;
-    }
-    for (const [dx, dz] of [
-      [0.5, 0],
-      [-0.5, 0],
-      [0, 0.5],
-      [0, -0.5],
-    ]) {
-      const next = [cell[0] + dx, cell[1] + dz];
-      if (
-        Math.abs(next[0]) > 4.5 ||
-        Math.abs(next[1]) > 2.5 ||
-        previous.has(String(next)) ||
-        (collisions && !walkable(area, ...next))
-      )
-        continue;
-      previous.set(String(next), cell);
-      queue.push(next);
-    }
-  }
-  return null;
-}
 export const near = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) <= 0.82;
+export function fitToMap(w) {
+  if (walkable(w.area, ...w.pos, w.collisions)) return w;
+  const nearest = Object.values(spots[w.area]).reduce((a, b) =>
+    Math.hypot(a[0] - w.pos[0], a[1] - w.pos[1]) < Math.hypot(b[0] - w.pos[0], b[1] - w.pos[1])
+      ? a
+      : b,
+  );
+  return { ...w, pos: [...nearest], pose: 'idle', events: [] };
+}
 export const isRipe = (s, at) => s.crop === 'watered' && at + s.clockOffset >= s.readyAt;
 export function objective(s, at = Date.now()) {
   if (s.level >= 2) return 'your frog has settled in. visit whenever you like.';
@@ -191,6 +155,7 @@ export function verb(s, target, at = Date.now()) {
         : 'watch the water';
   return {
     quilt: 'curl up',
+    upstairs: 'look upstairs',
     hearth: 'warm up',
     bench: 'weave lily bed',
     reeds: 'gather reeds',
@@ -204,6 +169,8 @@ function interact(s, target, now) {
   s.pose = 'nuzzle';
   switch (target) {
     case 'door':
+      if (s.area === 'cottage')
+        requireThat(pondConnected(s), 'connect Claude to open the pond door', 409);
       s.area = s.area === 'pond' ? 'cottage' : 'pond';
       s.pos = [...spots[s.area].door];
       s.pose = 'idle';
@@ -211,6 +178,11 @@ function interact(s, target, now) {
     case 'quilt':
       s.pose = 'sleep';
       return '...so cozy...';
+    case 'upstairs':
+      return (
+        (dragonName(s) || s.petName) +
+        ' would love an upstairs...will need a lot of things to build that though!'
+      );
     case 'hearth':
       return 'my toes are warm!';
     case 'mail':
@@ -269,6 +241,47 @@ export function applyAction(world, cmd, now = Date.now()) {
   let message = '',
     path = [];
   switch (cmd.type) {
+    case 'name': {
+      requireThat(!dragonName(s), 'your dragon already has a name', 409);
+      requireThat(
+        typeof cmd.name === 'string' && cmd.name.trim().length > 0 && cmd.name.trim().length <= 40,
+        'choose a name between 1 and 40 characters',
+      );
+      s.petName = cmd.name.trim();
+      s.nameChosen = true;
+      message = 'that’s me!';
+      break;
+    }
+    case 'jump':
+      s.pose = 'idle';
+      message = 'hop!';
+      break;
+    case 'move': {
+      requireThat(
+        cmd.area === s.area &&
+          Array.isArray(cmd.points) &&
+          cmd.points.length >= 2 &&
+          cmd.points.length <= 96,
+        'invalid movement checkpoint',
+      );
+      requireThat(
+        validPosition(cmd.points[0]) &&
+          Math.hypot(s.pos[0] - cmd.points[0][0], s.pos[1] - cmd.points[0][1]) < 0.002,
+        'position changed',
+        409,
+      );
+      for (let i = 1; i < cmd.points.length; i++)
+        requireThat(
+          clearSegment(s.area, cmd.points[i - 1], cmd.points[i], s.collisions),
+          'that path is blocked',
+          409,
+        );
+      path = cmd.points.slice(1);
+      s.pos = [...path.at(-1)];
+      s.pose = 'idle';
+      message = 'pitter patter';
+      break;
+    }
     case 'home':
       s.area = 'cottage';
       s.pos = [...spots.cottage.quilt];
@@ -313,6 +326,7 @@ export function applyAction(world, cmd, now = Date.now()) {
     {
       seq: s.revision,
       type: cmd.type,
+      source: typeof cmd.source === 'string' ? cmd.source.slice(0, 64) : null,
       area: s.area,
       from: world.pos,
       pos: s.pos,
@@ -363,6 +377,7 @@ export function preset(name) {
   return s;
 }
 export const devCommands = {
+  jump: '{"type":"jump"}',
   walk: '{"type":"walk","target":"door"} or supply pos [x,z]',
   interact: '{"type":"interact","target":"door"}',
   buy: '{"type":"buy","item":"quilt"}',
@@ -371,16 +386,27 @@ export const devCommands = {
   points: '{"type":"points","value":10}',
   inventory: '{"type":"inventory","item":"reeds","value":1}',
   pose: '{"type":"pose","value":"sleep"}',
-  toggle: '{"type":"toggle","key":"showGrid","value":true} (showGrid or collisions)',
+  toggle:
+    '{"type":"toggle","key":"agentConnected","value":true} (agentConnected, showGrid or collisions)',
   preset: '{"type":"preset","name":"pond ready"}',
   snapshot: '{"type":"snapshot"}',
   restore: '{"type":"restore"}',
   assert: '{"type":"assert","key":"level","value":2}',
   unlock: '{"type":"unlock","item":"blossoms"}',
 };
+export const dragonPoses = [
+  'idle',
+  'sleep',
+  'wake',
+  'walk',
+  'nuzzle',
+  'takeoff',
+  'airborne',
+  'land',
+];
 export function devAction(s, cmd, snapshot, now) {
   requireThat(cmd && typeof cmd === 'object', 'a command object is required');
-  if (['walk', 'interact', 'buy'].includes(cmd.type)) return applyAction(s, cmd, now);
+  if (['walk', 'jump', 'interact', 'buy'].includes(cmd.type)) return applyAction(s, cmd, now);
   const w = structuredClone(s);
   switch (cmd.type) {
     case 'inspect':
@@ -390,7 +416,7 @@ export function devAction(s, cmd, snapshot, now) {
     case 'restore':
       requireThat(snapshot, 'save a snapshot first', 409);
       return {
-        world: { ...structuredClone(snapshot), revision: s.revision + 1, events: [] },
+        world: fitToMap({ ...structuredClone(snapshot), revision: s.revision + 1, events: [] }),
         message: 'snapshot restored',
       };
     case 'preset':
@@ -435,23 +461,25 @@ export function devAction(s, cmd, snapshot, now) {
       break;
     case 'toggle':
       requireThat(
-        ['collisions', 'showGrid'].includes(cmd.key) && typeof cmd.value === 'boolean',
+        ['collisions', 'showGrid', 'agentConnected'].includes(cmd.key) &&
+          typeof cmd.value === 'boolean',
         'invalid toggle',
       );
       w[cmd.key] = cmd.value;
       break;
     case 'pose':
-      requireThat(['idle', 'sleep', 'wake', 'nuzzle', 'walk'].includes(cmd.value), 'unknown pose');
+      requireThat(dragonPoses.includes(cmd.value), 'unknown pose');
       w.pose = cmd.value;
       break;
     default:
       throw new Problem('unknown sandbox command');
   }
   w.revision++;
-  return { world: w, message: cmd.type + ' updated' };
+  return { world: fitToMap(w), message: cmd.type + ' updated' };
 }
 export const questScript = [
   { type: 'preset', name: 'fresh cottage' },
+  { type: 'toggle', key: 'agentConnected', value: true },
   ...['door', 'garden', 'garden', 'reeds'].flatMap((target) => [
     { type: 'walk', target },
     { type: 'interact', target },
