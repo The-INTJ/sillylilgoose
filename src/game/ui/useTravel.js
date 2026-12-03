@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   sampleJump,
   supportHeight,
@@ -8,6 +8,8 @@ import {
   pathTo,
   recordStep,
 } from '../navigation.mjs';
+
+import { furnitureObstacles } from '../house.mjs';
 
 const directions = {
   ArrowUp: [0, -1],
@@ -41,7 +43,8 @@ export function useTravel({ world, current, act, panel }) {
   const driver = useRef(null),
     latest = useRef(null);
   if (!driver.current) driver.current = initial();
-  latest.current = { act, panel };
+  const obstacles = useMemo(() => furnitureObstacles(world), [world]);
+  latest.current = { act, panel, obstacles };
   const [nearPos, setNearPos] = useState(null);
   const reset = useCallback(() => {
     driver.current = initial();
@@ -86,7 +89,13 @@ export function useTravel({ world, current, act, panel }) {
     (dest) => {
       const d = start();
       if (!d) return;
-      const route = pathTo(d.area, d.pos, dest, current.current.collisions);
+      const route = pathTo(
+        d.area,
+        d.pos,
+        dest,
+        current.current.collisions,
+        latest.current.obstacles,
+      );
       if (route) {
         d.keys.clear();
         d.stick = [0, 0];
@@ -102,7 +111,15 @@ export function useTravel({ world, current, act, panel }) {
     d.jumpAge = 0;
     d.launchFloor = supportHeight(d.area, d.pos);
     d.pose = 'takeoff';
-    if (!d.points.length) recordStep(d.points, d.pos, d.pos, d.area, current.current.collisions);
+    if (!d.points.length)
+      recordStep(
+        d.points,
+        d.pos,
+        d.pos,
+        d.area,
+        current.current.collisions,
+        latest.current.obstacles,
+      );
   }, [current, start]);
   const steer = useCallback(
     (x, z) => {
@@ -206,7 +223,8 @@ export function useTravel({ world, current, act, panel }) {
           dz += directions[k][1];
         }
         let next = d.pos;
-        if (dx || dz) next = moveAlong(d.area, d.pos, [dx, dz], dt, w.collisions);
+        if (dx || dz)
+          next = moveAlong(d.area, d.pos, [dx, dz], dt, w.collisions, latest.current.obstacles);
         else if (d.route.length) {
           const dest = d.route[0],
             x = dest[0] - d.pos[0],
@@ -225,7 +243,7 @@ export function useTravel({ world, current, act, panel }) {
           z = next[1] - d.pos[1],
           moving = Math.hypot(x, z) > 0.00001;
         if (moving) {
-          recordStep(d.points, d.pos, next, d.area, w.collisions);
+          recordStep(d.points, d.pos, next, d.area, w.collisions, latest.current.obstacles);
           d.face = Math.atan2(x, z);
           d.pos = next;
         }

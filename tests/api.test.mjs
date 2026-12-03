@@ -150,3 +150,45 @@ test('remote scripts run the whole quest, preserve snapshots, and roll back fail
   assert.equal((await call('world', null, dev)).data.world.balance, 0);
   assert.deepEqual((await call('world', null, agent)).data.world, live);
 });
+
+test('a real completion atomically unlocks reusable decor without spending or editing her room', async () => {
+  const getWorld = async (cred) => (await call('world', null, cred)).data.world;
+  const before = await getWorld(player);
+  const sandbox = await getWorld(tester);
+  const payload = {
+    completionId: 'after-dinner-art',
+    points: 0,
+    task: { tags: ['creative', 'focus'], minutes: 25, completedAt: '2026-01-01T19:00:00-05:00' },
+  };
+  assert.equal((await call('earnings', payload, player)).status, 403);
+  assert.equal(
+    (await call('earnings', { ...payload, task: { completedAt: 'unknown' } }, agent)).status,
+    400,
+  );
+  assert.equal((await getWorld(player)).revision, before.revision);
+  const results = await Promise.all([
+    call('earnings', payload, agent),
+    call('earnings', payload, agent),
+  ]);
+  assert.deepEqual(results[0].data.receipt, results[1].data.receipt);
+  const receipt = results[0].data.receipt;
+  for (const id of ['clover-paper', 'glow-lamp', 'rose-linen'])
+    assert.ok(receipt.newlyUnlocked.includes(id));
+  assert.equal((await call('earnings', { ...payload, task: { minutes: 26 } }, agent)).status, 409);
+  const unlocked = await getWorld(player);
+  assert.equal(unlocked.balance, before.balance);
+  assert.equal(unlocked.revision, before.revision + 1);
+  assert.equal(unlocked.house.rooms, undefined);
+  const paper = {
+    type: 'arrange',
+    room: 'ground/hearthside',
+    action: 'paper',
+    item: 'clover-paper',
+    revision: unlocked.revision,
+  };
+  assert.equal((await call('play', paper, agent)).status, 403);
+  assert.equal((await call('play', { ...paper, revision: before.revision }, player)).status, 409);
+  assert.equal((await call('play', paper, player)).status, 200);
+  assert.equal((await getWorld(player)).house.rooms[paper.room].wallpaper, 'clover-paper');
+  assert.deepEqual(await getWorld(tester), sandbox);
+});

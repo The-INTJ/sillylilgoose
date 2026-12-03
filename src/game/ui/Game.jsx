@@ -13,6 +13,7 @@ import { auth } from '@lib/firebase';
 import {
   ChevronRight,
   CircleHelp,
+  PaintRoller,
   Coins,
   Flower2,
   Leaf,
@@ -30,6 +31,8 @@ import Workbench from './Workbench';
 import { useTravel } from './useTravel';
 import { experienceFor, PLAYER_NAME, pondConnected } from '../experience.mjs';
 import Keepsakes from './Keepsakes';
+import HouseStudio from './HouseStudio';
+import { furnishing, roomForArea, roomSelection } from '../house.mjs';
 import PondLetter from './PondLetter';
 import { useGameAudio } from './useGameAudio';
 import './game.css';
@@ -42,6 +45,7 @@ const tabs = {
   connect: 'a little help from Claude',
   journal: 'field journal',
   pockets: 'my pockets',
+  house: 'decorate the room',
   shop: 'pond provisions',
   places: 'nearby places',
   settings: 'settings',
@@ -154,6 +158,12 @@ function Letters({ latest, onShop, player }) {
           <p>
             +{receipt.points} points · {new Date(receipt.at).toLocaleDateString()}
           </p>
+          {receipt.newlyUnlocked?.length > 0 && (
+            <p>
+              unlocked for your house ·{' '}
+              {receipt.newlyUnlocked.map((id) => furnishing(id)?.name ?? id).join(', ')}
+            </p>
+          )}
           {receipt.newlyAffordable.length > 0 && (
             <p>
               within reach:{' '}
@@ -276,6 +286,10 @@ export default function Game() {
     (id) => setPanelState(experience.panels.includes(id) ? id : ''),
     [experience],
   );
+  const [lastStudioSelection, selectStudio] = useState({ section: 'floor', spot: 'entry' });
+  const room = roomForArea(world?.area);
+  const studioSelection = roomSelection(room, lastStudioSelection);
+  const studioOpen = panel === 'house' && Boolean(room);
   const lock = useRef(false),
     writes = useRef(Promise.resolve()),
     interacting = useRef(false),
@@ -551,7 +565,12 @@ export default function Game() {
   const title = locationName[world.area];
   return (
     <main
-      className={'goose game ' + world.area + (experience.showDetails ? ' detailed' : ' discovery')}
+      className={
+        'goose game ' +
+        world.area +
+        (experience.showDetails ? ' detailed' : ' discovery') +
+        (studioOpen ? ' studioOpen' : '')
+      }
     >
       <div className="canvasWrap">
         <SceneBoundary>
@@ -561,6 +580,8 @@ export default function Game() {
             audio={audio}
             selected={selected}
             onSpot={choose}
+            studio={studioOpen ? studioSelection : null}
+            onStudioSpot={(spot) => selectStudio({ ...studioSelection, spot })}
             onWalk={walk}
             steer={travel.steer}
             jump={travel.jump}
@@ -580,6 +601,15 @@ export default function Game() {
           </div>
         )}
         <div className="headerTools">
+          {room && (
+            <button
+              aria-label="decorate the room"
+              title="decorate the room"
+              onClick={() => setPanel('house')}
+            >
+              <PaintRoller size={18} />
+            </button>
+          )}
           <button
             className="wallet"
             aria-label={'pond provisions, ' + world.balance + ' points'}
@@ -665,11 +695,11 @@ export default function Game() {
             tabIndex={-1}
             className="drawer"
             role="dialog"
-            aria-modal="true"
+            aria-modal={!studioOpen}
             aria-label={tabs[panel]}
             onClick={(e) => e.stopPropagation()}
             onKeyDown={(e) => {
-              if (e.key !== 'Tab') return;
+              if (studioOpen || e.key !== 'Tab') return;
               const items = [
                 ...e.currentTarget.querySelectorAll(
                   'button:not(:disabled), input, select, textarea, summary',
@@ -741,6 +771,13 @@ export default function Game() {
                   </button>
                 ))}
               </>
+            )}
+            {panel === 'house' && (
+              <HouseStudio
+                {...{ world, room, act, busy, error }}
+                selection={studioSelection}
+                select={selectStudio}
+              />
             )}
             {panel === 'pockets' && (
               <Keepsakes world={world} busy={busy} act={act} onShop={() => setPanel('shop')} />
