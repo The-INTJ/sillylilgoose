@@ -1,4 +1,4 @@
-import { regionOpen, glazes } from './regions.mjs';
+import { regionOpen, glazes, taskCount } from './regions.mjs';
 import { requireThat } from './validation.mjs';
 import surfaces from './scene-surfaces.json' with { type: 'json' };
 
@@ -106,16 +106,16 @@ export const furnishings = [
     kind: 'upholstery',
     model: 'chair',
     colors: ['#c97781', '#784859'],
-    rule: { tag: 'focus', minutes: 25 },
-    hint: 'finish a focus task lasting 25 minutes or more',
+    rule: { eventType: 'mini-completion' },
+    hint: 'finish a mini quest',
   },
   {
     id: 'clover-paper',
     name: 'clover sprigs',
     kind: 'wallpaper',
     texture: '/game/clover-paper.png',
-    rule: { tag: 'creative' },
-    hint: 'finish a creative task',
+    rule: { sideQuestCount: 10 },
+    hint: 'finish ten side quests',
   },
   {
     id: 'plum-paper',
@@ -142,7 +142,7 @@ export function roomSelection(room, previous) {
 }
 export const available = (world, item) =>
   item.region ? regionOpen(world, item.region) : !item.rule ||
-  (item.rule.count && world.latestAward?.number >= item.rule.count) ||
+  (item.rule.count && taskCount(world) >= item.rule.count) ||
   (world.house?.unlocked ?? []).includes(item.id);
 export function roomLayout(world, room) {
   const layout = world.house?.rooms?.[room.id] ?? { wallpaper: null, pieces: {} };
@@ -176,16 +176,17 @@ export function houseCatalog(world) {
   return furnishings.filter((item) => !item.region || world.roadmapPreview).map((item) => ({ ...item, unlocked: available(world, item) }));
 }
 
-export function awardHouseRewards(world, number, task) {
+export function awardHouseRewards(world, progress, task) {
   const hour = task?.completedAt ? Number(task.completedAt.slice(11, 13)) : null;
   const unlocked = furnishings
     .filter((item) => {
       if (item.region || available(world, item)) return false;
-      const { count, tag, minutes, evening } = item.rule;
+      const { count, tag, eventType, sideQuestCount, evening } = item.rule;
       return (
-        (!count || number >= count) &&
+        (!count || progress.taskCount >= count) &&
         (!tag || task?.tags.includes(tag)) &&
-        (!minutes || task?.minutes >= minutes) &&
+        (!eventType || task?.eventType === eventType) &&
+        (!sideQuestCount || progress.sideQuestCount >= sideQuestCount) &&
         (!evening || hour >= 18)
       );
     })

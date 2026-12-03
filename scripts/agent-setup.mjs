@@ -32,7 +32,7 @@ save(
     'SILLYGOOSE_KEY=' + player,
     '',
     'Add this to CLAUDE.md:',
-    'For house decorations, read /api/v1/help/earnings and the furnishings in /api/v1/catalog. Include matching task tags, elapsed minutes and the local completion timestamp with its UTC offset when known. Tell me what newlyUnlocked adds to my decorating collection.',
+    'For house decorations, read /api/v1/help/earnings and the furnishings in /api/v1/catalog. Send task.eventType (quest, mini-step, or mini-completion for the final bonus), the category in task.tags, and completedAt with my local UTC offset. Tell me what newlyUnlocked adds to my decorating collection.',
     'Read /api/v1/catalog and /api/v1/help/prices. Set keepsake prices that fit my existing task-point scale, and leave a price unset if you need more context. When I finish a task, report its original point value and a stable completion ID to Silly Goose. Start at $SILLYGOOSE_URL/api/v1/help using Authorization: Bearer $SILLYGOOSE_KEY. On a retry, reuse the same ID and payload. Tell me what I can now afford.',
     'When we work on the pond, GET /api/v1/chat to catch up with Drew’s agent. Teach it how my task system works, share your suggestions, and reply to its questions. Read /api/v1/help/chat for how to send messages and save your place.',
     '',
