@@ -95,6 +95,15 @@
   overflow: hidden;
   background: radial-gradient(ellipse at 53% 40%, #fff1d7 0%, #f3dbbc 54%, #d2b59f 100%);
 }
+.game.meadow {
+  background: radial-gradient(ellipse at 48% 45%, #f2d9b6, #cab7ca 58%, #958ba5);
+}
+.game.brook {
+  background: radial-gradient(ellipse at 55% 45%, #ffebc5, #c6ded2 60%, #9dbfc1);
+}
+.game.hollow {
+  background: radial-gradient(ellipse at 48% 44%, #f5d1ad, #cfafb0 55%, #a78b9c);
+}
 .game.pond {
   background: radial-gradient(ellipse at 52% 38%, #fff3cd 0%, #d8e5bd 55%, #abcbb3 100%);
 }

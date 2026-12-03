@@ -17,6 +17,7 @@ import {
   Coins,
   Flower2,
   Leaf,
+  House,
   Mail,
   MapPin,
   MoonStar,
@@ -26,7 +27,8 @@ import {
   Wrench,
   X,
 } from 'lucide-react';
-import { catalog, catalogFor, roadmap, spots, labels, near, objective, verb } from '../world.mjs';
+import { catalog, catalogFor, roadmapFor, spots, labels, near, objective, verb } from '../world.mjs';
+import { regions, regionOpen, regionFor } from '../regions.mjs';
 import Workbench from './Workbench';
 import { useTravel } from './useTravel';
 import { experienceFor, PLAYER_NAME, pondConnected } from '../experience.mjs';
@@ -481,6 +483,14 @@ export default function Game() {
     setSelected(target);
     travel.travelTo(spots[current.current.area][target]);
   };
+  const visit = async (area) => {
+    travel.stop();
+    await travel.flush();
+    if (await act(area === 'cottage' ? { type: 'home' } : { type: 'visit', area })) {
+      setSelected(null);
+      setPanel('');
+    }
+  };
   const pos = travel.nearPos ?? world?.pos;
   const closest =
     world &&
@@ -562,7 +572,7 @@ export default function Game() {
     );
   if (!world) return <Login {...{ preview, error, setError }} onEnter={enter} />;
   const unread = Boolean(world.latestAward && world.latestAward.id !== world.seenAward);
-  const title = locationName[world.area];
+  const title = locationName[world.area] ?? regionFor(world.area)?.name;
   return (
     <main
       className={
@@ -601,6 +611,11 @@ export default function Game() {
           </div>
         )}
         <div className="headerTools">
+          {regionFor(world.area) && (
+            <button aria-label="return home" title="return home" onClick={() => visit('cottage')} disabled={busy}>
+              <House size={18} />
+            </button>
+          )}
           {room && (
             <button
               aria-label="decorate the room"
@@ -635,7 +650,7 @@ export default function Game() {
       <div className="placeHeading">
         <div className="imprint">
           <span className="rule" />
-          {world.area === 'cottage' ? 'at home' : 'in the garden'}
+          {world.area === 'cottage' ? 'at home' : regionFor(world.area) ? 'out exploring' : 'in the garden'}
         </div>
         {experience.showDetails && <h1>{title}</h1>}
         <div className="frogName">
@@ -665,7 +680,7 @@ export default function Game() {
             </span>
             <span>
               <small>field journal</small>
-              <strong>{world.level >= 2 ? 'a frog at home' : 'the first lily'}</strong>
+              <strong>{world.roadmapPreview && world.level >= 3 ? 'places & designs' : world.level >= 2 ? 'a frog at home' : 'the first lily'}</strong>
             </span>
             <ChevronRight size={15} />
           </button>
@@ -746,15 +761,18 @@ export default function Game() {
                 <h3>the first lily</h3>
                 <p>{objective(world, now)}</p>
                 <ol className="milestones">
-                  {roadmap.map((r) => (
+                  {roadmapFor(world).map((r) => (
                     <li key={r.level}>
                       <small>
-                        {r.status} · level {r.level}
+                        {r.status} · level {r.level}{r.tasks && ' · ' + r.tasks + ' tasks'}
                       </small>
                       <strong>{r.name}</strong>
                       <p>
                         {r.goal}. {r.reward}.
                       </p>
+                      {r.status === 'open' && world.area !== r.area && (
+                        <button disabled={busy} onClick={() => visit(r.area)}>visit {r.name}</button>
+                      )}
                     </li>
                   ))}
                 </ol>
@@ -762,6 +780,9 @@ export default function Game() {
             )}
             {panel === 'places' && (
               <>
+                {world.roadmapPreview && regions.filter((r) => regionOpen(world, r.id) && world.area !== r.id).map((r) => (
+                  <button className="row" key={r.id} disabled={busy} onClick={() => visit(r.id)}><MapPin size={17} /><strong>visit {r.name}</strong><ChevronRight size={16} /></button>
+                ))}
                 <p>choose a place to walk there, then use its action.</p>
                 {Object.keys(spots[world.area]).map((id) => (
                   <button className="row" key={id} onClick={() => choose(id)}>
@@ -876,7 +897,11 @@ export default function Game() {
               </>
             )}
             {panel === 'dev' && experience.panels.includes('dev') && (
-              <Workbench world={world} run={run} />
+              <Workbench world={world} run={run} reportTask={async (completionId) => {
+                const result = await api('earnings', { completionId, points: 0, task: { tags: ['preview'] } });
+                update((await api('world')).world);
+                return result.receipt;
+              }} />
             )}
           </section>
         </div>

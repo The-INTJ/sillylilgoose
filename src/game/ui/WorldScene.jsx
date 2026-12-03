@@ -22,6 +22,8 @@ import {
 } from 'lucide-react';
 import { FROG_SCALE, jumpDuration, sampleJump, supportHeight } from '../navigation.mjs';
 import { PeachQuilt, HearthFire, ShelfBook } from './CottageDecor';
+import RegionScene from './RegionScene';
+import { regionFor, regions, regionOpen } from '../regions.mjs';
 import Furnishings from './Furnishings';
 import { roomForArea, roomLayout } from '../house.mjs';
 import { advanceMoment, createMoment, visibleSeconds } from '../ambient.mjs';
@@ -313,6 +315,28 @@ function GameStage({
   const [area, setArea] = useState(world.area);
   const [replayScenery, setReplayScenery] = useState(null);
   const equipped = outfit(replayScenery || world);
+  const emberSkin = regionOpen(world, 'hollow') && world.regionStyles?.skin === 'ember';
+  useEffect(() => {
+    if (!emberSkin) return;
+    const colors = { Spearmint: '#e49967', Watercress: '#c5795e', Rose: '#efb38b' };
+    const replacements = new Map();
+    const meshes = [];
+    model.traverse((node) => {
+      const source = node.material;
+      if (!source || !Object.hasOwn(colors, source.name)) return;
+      if (!replacements.has(source)) {
+        const material = source.clone();
+        material.color.set(colors[source.name]);
+        replacements.set(source, material);
+      }
+      meshes.push([node, source]);
+      node.material = replacements.get(source);
+    });
+    return () => {
+      for (const [node, original] of meshes) node.material = original;
+      for (const material of replacements.values()) material.dispose();
+    };
+  }, [model, emberSkin]);
   const worn = useMemo(() => [equipped.head, equipped.neck], [equipped.head, equipped.neck]);
   useEffect(() => {
     for (const garment of clothes) garment.visible = worn.includes(garment.userData.wearable);
@@ -554,7 +578,7 @@ function GameStage({
         shadow-normalBias={0.025}
         shadow-bias={-0.0004}
       />
-      <Scenery
+      {regionFor(area) ? (regionOpen(world, area) && <RegionScene area={area} reduced={reduced} />) : <Scenery
         area={area}
         world={replayScenery ? { ...world, ...replayScenery } : world}
         now={now}
@@ -562,7 +586,7 @@ function GameStage({
         onGreet={onGreet}
         audio={audio}
         signals={signals}
-      />
+      />}
       <group ref={handle}>
         <Html center zIndexRange={[4, 4]}>
           {!studio && <FrogHandle pathRef={pathRef} steer={steer} jump={jump} />}
@@ -589,6 +613,7 @@ function GameStage({
       {!studio &&
         Object.entries(spots[area]).map(([id, [x, z]]) => {
           const gate = area === 'pond' && pondGates[id];
+          const destination = gate && regions.find((r) => r.gate === id);
           const pin = gate
             ? [gate.anchor[0], 1.24, gate.anchor[1]]
             : propPins[id] || [x, near(world.pos, [x, z]) ? (id === 'quilt' ? 2.35 : 2.05) : 0.85, z];
@@ -607,7 +632,7 @@ function GameStage({
                 aria-label={'walk to ' + labels[id]}
                 onClick={() => onSpot(id)}
               >
-                {gate ? 'coming soon' : <Icon size={15} />}
+                {gate ? (regionOpen(world, destination?.id) ? destination.name : 'coming soon') : <Icon size={15} />}
               </button>
             </Html>
           );

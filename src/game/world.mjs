@@ -1,3 +1,4 @@
+import { regions, regionFor, regionOpen, roadmapLevel, hearthTiles } from './regions.mjs';
 import { ambientActors } from './ambient.mjs';
 import { arrange, available, furnishing, furnitureObstacles } from './house.mjs';
 import { Problem, requireThat } from './validation.mjs';
@@ -144,7 +145,15 @@ export const roadmap = [
     reward: 'meet the emberling, try its ember-colored look on Eddy, or choose hearth tiles',
   },
 ];
+export function roadmapFor(world) {
+  if (!world.roadmapPreview) return roadmap;
+  return roadmap.map((entry) => {
+    const region = regions.find((r) => r.level === entry.level);
+    return region ? { ...entry, area: region.id, tasks: region.tasks, status: regionOpen(world, region.id) ? 'open' : 'task milestone' } : entry;
+  });
+}
 export const spots = {
+  ...Object.fromEntries(regions.map((r) => [r.id, { door: [-3.7, 0.8], [r.spot]: [1.1, -0.5] }])),
   cottage: {
     quilt: [-3.5, 0],
     hearth: [0, -1.1],
@@ -162,6 +171,7 @@ export const spots = {
   },
 };
 export const labels = {
+  ...Object.fromEntries(regions.map((r) => [r.spot, r.label])),
   quilt: 'quilt',
   upstairs: 'upstairs',
   hearth: 'hearth',
@@ -207,8 +217,22 @@ export function freshWorld() {
 export const near = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) <= 0.82;
 // Older saves and sandbox snapshots may carry a custom pet name. Keep the
 // original hatch record as history while giving the playable frog his own identity.
-export function restoreWorld(saved) {
-  return fitToMap(saved.petName === PLAYER_NAME ? saved : { ...saved, petName: PLAYER_NAME });
+export function restoreWorld(saved, preview = false) {
+  let world = { ...saved, petName: PLAYER_NAME };
+  if (preview) {
+    world.roadmapPreview = true;
+    world.lilySettled = saved.lilySettled ?? saved.level === 2;
+    world.level = roadmapLevel(world);
+  } else {
+    delete world.roadmapPreview;
+    if (world.lilySettled !== undefined) world.level = world.lilySettled ? 2 : 1;
+  }
+  if (regionFor(world.area) && !regionOpen(world, world.area)) {
+    world = { ...world, area: 'pond', pos: [...spots.pond.door], pose: 'idle', events: [], revision: world.revision + 1 };
+  } else if (Boolean(saved.roadmapPreview) !== preview) {
+    world.events = [];
+  }
+  return fitToMap(world);
 }
 export function fitToMap(w) {
   if (walkable(w.area, ...w.pos, w.collisions, furnitureObstacles(w))) return w;
@@ -221,7 +245,7 @@ export function fitToMap(w) {
 }
 export const isRipe = (s, at) => s.crop === 'watered' && at + s.clockOffset >= s.readyAt;
 export function objective(s, at = Date.now()) {
-  if (s.level >= 2) return 'your frog has settled in. visit whenever you like.';
+  if (s.lilySettled ?? s.level >= 2) return 'your frog has settled in. visit whenever you like.';
   if (s.bedsPlaced) return 'pet the frog at the lily pond';
   if (s.inventory.beds) return 'float the lily bed at the pond';
   if (s.inventory.moonbells && s.inventory.reeds)
@@ -235,6 +259,11 @@ export function objective(s, at = Date.now()) {
     : 'gather reeds while the moonbell grows';
 }
 export function verb(s, target, at = Date.now()) {
+  const region = regionFor(s.area);
+  if (region && target === region.spot) return region.action;
+  if (region && target === 'door') return 'return home';
+  const destination = regions.find((r) => r.gate === target);
+  if (destination && regionOpen(s, destination.id)) return 'visit ' + destination.name;
   if (Object.hasOwn(pondGates, target)) return 'read gate sign';
   if (target === 'door') return s.area === 'pond' ? 'enter cottage' : 'visit pond';
   if (target === 'garden')
@@ -265,7 +294,19 @@ function interact(s, target, now, option) {
   requireThat(spot && near(s.pos, spot), 'walk closer first', 409);
   const bag = s.inventory;
   s.pose = 'nuzzle';
-  if (Object.hasOwn(pondGates, target)) return 'coming soon';
+  const region = regionFor(s.area);
+  if (region && target === region.spot) return region.moment;
+  if (region && target === 'door') {
+    s.area = 'cottage';
+    s.pos = [...spots.cottage.door];
+    s.pose = 'idle';
+    return 'home again';
+  }
+  if (Object.hasOwn(pondGates, target)) {
+    const destination = regions.find((r) => r.gate === target);
+    if (destination && regionOpen(s, destination.id)) return visitRegion(s, destination.id);
+    return 'coming soon';
+  }
   switch (target) {
     case 'door':
       if (s.area === 'cottage')
@@ -338,7 +379,10 @@ function interact(s, target, now, option) {
       }
       if (s.bedsPlaced || displayed(s, 'frog')) {
         s.pets++;
-        if (s.bedsPlaced) s.level = 2;
+        if (s.bedsPlaced) {
+          s.level = Math.max(2, s.level);
+          if (s.lilySettled !== undefined) s.lilySettled = true;
+        }
         return 'hello, little friend!';
       }
       return '...little ripples...';
@@ -384,6 +428,13 @@ function actionSound(before, cmd, now) {
       return 'gate';
   }
 }
+function visitRegion(s, id) {
+  requireThat(regionOpen(s, id), 'this region is still closed', 409);
+  s.area = id;
+  s.pos = [...spots[id].door];
+  s.pose = 'idle';
+  return 'arrived at ' + regionFor(id).name;
+}
 export function applyAction(world, cmd, now = Date.now()) {
   const s = structuredClone(world);
   let message = '',
@@ -420,6 +471,18 @@ export function applyAction(world, cmd, now = Date.now()) {
       s.pos = [...path.at(-1)];
       s.pose = 'idle';
       message = 'pitter patter';
+      break;
+    }
+    case 'visit':
+      message = visitRegion(s, cmd.area);
+      break;
+    case 'style': {
+      requireThat(regionOpen(s, 'hollow'), 'earn cinder hollow first', 409);
+      requireThat(cmd.slot === 'skin' || (cmd.slot === 'hearth' && s.area === 'cottage'), 'choose a design here');
+      const allowed = cmd.slot === 'skin' ? ['ember'] : Object.keys(hearthTiles);
+      requireThat(cmd.value === null || allowed.includes(cmd.value), 'unknown design');
+      s.regionStyles = { ...s.regionStyles, [cmd.slot]: cmd.value };
+      message = 'just right!';
       break;
     }
     case 'home':
@@ -595,7 +658,7 @@ export const frogPoses = [
 ];
 export function devAction(s, cmd, snapshot, now) {
   requireThat(cmd && typeof cmd === 'object', 'a command object is required');
-  if (['walk', 'jump', 'interact', 'buy', 'decorate', 'arrange'].includes(cmd.type))
+  if (['walk', 'jump', 'interact', 'buy', 'decorate', 'arrange', 'style', 'visit', 'home'].includes(cmd.type))
     return applyAction(s, cmd, now);
   if (cmd.type === 'prices')
     return { world: setPrices(s, cmd.prices), message: 'sandbox prices updated' };
@@ -635,11 +698,11 @@ export function devAction(s, cmd, snapshot, now) {
     case 'restore':
       requireThat(snapshot, 'save a snapshot first', 409);
       return {
-        world: restoreWorld({ ...structuredClone(snapshot), revision: s.revision + 1, events: [] }),
+        world: restoreWorld({ ...structuredClone(snapshot), revision: s.revision + 1, events: [], latestAward: s.latestAward ?? snapshot.latestAward }, s.roadmapPreview),
         message: 'snapshot restored',
       };
     case 'preset':
-      return { world: { ...preset(cmd.name), revision: s.revision + 1 }, message: cmd.name };
+      return { world: restoreWorld({ ...preset(cmd.name), latestAward: s.latestAward, revision: s.revision + 1 }, Boolean(s.roadmapPreview)), message: cmd.name };
     case 'assert':
       requireThat(
         Object.hasOwn(w, cmd.key) && JSON.stringify(w[cmd.key]) === JSON.stringify(cmd.value),
@@ -674,6 +737,7 @@ export function devAction(s, cmd, snapshot, now) {
     case 'unlock': {
       const piece = furnishing(cmd.item);
       if (piece) {
+        requireThat(!piece.region, 'earn this design through sandbox tasks', 409);
         if (!available(w, piece)) {
           w.house ??= {};
           (w.house.unlocked ??= []).push(piece.id);

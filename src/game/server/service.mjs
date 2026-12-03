@@ -5,6 +5,7 @@ import {
   applyAction,
   catalogFor,
   setPrices,
+  roadmapFor,
   roadmap,
   devAction,
   devCommands,
@@ -18,6 +19,7 @@ import {
 import { transact, verifyToken, legacyPet, localPreview } from './store.mjs';
 import { pondConnected } from '../experience.mjs';
 import { awardHouseRewards, houseCatalog, rooms } from '../house.mjs';
+import { regionRewards, regionFor, roadmapLevel } from '../regions.mjs';
 import { completionTask } from './completion-task.mjs';
 
 const digest = (x) => createHash('sha256').update(x).digest('hex');
@@ -60,7 +62,7 @@ const topics = {
       task: { tags: ['creative', 'focus'], minutes: 30, completedAt: '2026-12-02T19:15:00-05:00' },
     },
     description:
-      'Only her agent may report completions. Reuse the original ID and payload on retry. The optional task object accepts lowercase tags (home, creative and focus trigger rules), whole elapsed minutes, and completedAt as ISO local time with an explicit offset. Evening rewards use the local hour in that timestamp. Send zero points with task metadata for an unscored task. Each receipt lists newlyUnlocked furnishing IDs. GET lists receipts newest first, using before for older entries.',
+      'Only her agent may report completions. Reuse the original ID and payload on retry. The optional task object accepts lowercase tags (home, creative and focus trigger rules), whole elapsed minutes, and completedAt as ISO local time with an explicit offset. Evening rewards use the local hour in that timestamp. Send zero points with task metadata for an unscored task. Each receipt lists newlyUnlocked furnishing IDs. With roadmap preview enabled, tester and developer credentials can report simulated tasks to a separate sandbox ledger. The regions array lists newly opened places and their designs. GET lists receipts newest first, using before for older entries.',
   },
   notes: {
     routes: ['POST /api/v1/notes', 'GET /api/v1/notes?after=0'],
@@ -144,8 +146,11 @@ async function body(req) {
   requireThat(obj && typeof obj === 'object' && !Array.isArray(obj), 'send a JSON object');
   return obj;
 }
-async function readWorld(tx, key) {
-  return restoreWorld((await tx.get(key)) ?? freshWorld());
+async function readWorld(tx, key, persistReturn = false) {
+  const saved = (await tx.get(key)) ?? freshWorld();
+  const world = restoreWorld(saved, key === 'world-sandbox' && process.env.GOOSE_ROADMAP_PREVIEW === '1');
+  if (persistReturn && world.area !== saved.area) tx.set(key, world);
+  return world;
 }
 const safeInt = (x, max) => Number.isSafeInteger(x) && x >= 0 && x <= max;
 const cleanText = (x, n) => typeof x === 'string' && x.trim().length > 0 && x.length <= n;
@@ -211,9 +216,11 @@ export async function handle(req, parts) {
       });
     }
     const role = await identity(req);
+    const sandbox = role === 'tester' || role === 'developer';
+    const preview = sandbox && process.env.GOOSE_ROADMAP_PREVIEW === '1';
+    const allowed = role ? [...perms[role], ...(preview ? ['earnings'] : [])] : ['help'];
     if (topic === 'help') {
       requireThat(method === 'GET', 'use GET', 405);
-      const allowed = role ? perms[role] : ['help'];
       if (parts[1] && parts[1] !== 'help') {
         requireThat(
           allowed.includes(parts[1]),
@@ -239,8 +246,9 @@ export async function handle(req, parts) {
     }
     requireThat(role, 'sign in or send your bearer key', 401);
     requireThat(Object.hasOwn(topics, topic) && parts.length === 1, 'unknown endpoint', 404);
-    requireThat(perms[role].includes(topic), 'this credential cannot use that action', 403);
-    const scope = ['tester', 'developer'].includes(role) ? 'sandbox' : 'player';
+    requireThat(allowed.includes(topic), 'this credential cannot use that action', 403);
+    const scope = sandbox ? 'sandbox' : 'player';
+    const ledger = sandbox ? 'sandbox-' : '';
     const key = 'world-' + scope;
     if (topic === 'connect') {
       requireThat(method === 'POST', 'use POST', 405);
@@ -259,7 +267,8 @@ export async function handle(req, parts) {
     }
     if (topic === 'roadmap') {
       requireThat(method === 'GET', 'use GET', 405);
-      return reply({ levels: roadmap }, topic);
+      const levels = preview ? roadmapFor(await transact((tx) => readWorld(tx, key))) : roadmap;
+      return reply({ levels }, topic);
     }
     if (topic === 'notes') {
       requireThat(['GET', 'POST'].includes(method), 'use GET or POST', 405);
@@ -306,7 +315,7 @@ export async function handle(req, parts) {
     }
     if (topic === 'world' || topic === 'catalog') {
       requireThat(method === 'GET', 'use GET', 405);
-      const w = await transact(async (tx) => await readWorld(tx, key));
+      const w = await transact((tx) => readWorld(tx, key, true));
       if (topic === 'catalog')
         return reply(
           {
@@ -329,10 +338,10 @@ export async function handle(req, parts) {
       requireThat(safeInt(before, Number.MAX_SAFE_INTEGER), 'invalid receipt cursor');
       return reply(
         await transact(async (tx) => {
-          const count = (await tx.get('award-count')) || 0,
+          const count = (await tx.get(ledger + 'award-count')) || 0,
             items = [];
           for (let n = Math.min(count, before - 1); n > 0 && items.length < 20; n--)
-            items.push(await tx.get('award-' + n));
+            items.push(await tx.get(ledger + 'award-' + n));
           return {
             items,
             nextBefore: items.at(-1)?.number ?? null,
@@ -343,7 +352,8 @@ export async function handle(req, parts) {
       );
     }
     if (topic === 'dev' && method === 'GET')
-      return reply({ commands: devCommands, presets, places: spots, questScript }, topic);
+      return reply({ commands: devCommands, presets, places: preview ? spots :
+        Object.fromEntries(Object.entries(spots).filter(([area]) => !regionFor(area))), questScript }, topic);
     requireThat(method === 'POST', 'use POST', 405);
     const b = await body(req);
     if (topic === 'prices') {
@@ -389,7 +399,7 @@ export async function handle(req, parts) {
       );
     }
     if (topic === 'earnings') {
-      requireThat(role === 'agent', 'the agent key is required to credit points', 403);
+      requireThat(role === 'agent' || preview, 'the agent key is required to credit points', 403);
       const task = completionTask(b.task);
       requireThat(
         cleanText(b.completionId, 180) && safeInt(b.points, 1000000) && (b.points > 0 || task),
@@ -401,7 +411,7 @@ export async function handle(req, parts) {
       );
       const id = b.completionId.trim(),
         label = b.label?.trim() || '',
-        rk = 'receipt-' + digest(id);
+        rk = ledger + 'receipt-' + digest(id);
       return reply(
         await transact(async (tx) => {
           const prev = await tx.get(rk);
@@ -418,7 +428,7 @@ export async function handle(req, parts) {
           const w = await readWorld(tx, key),
             balance = w.balance + b.points;
           requireThat(Number.isSafeInteger(balance), 'balance limit reached', 409);
-          const number = ((await tx.get('award-count')) || 0) + 1;
+          const number = ((await tx.get(ledger + 'award-count')) || 0) + 1;
           const receipt = {
             number,
             id,
@@ -428,6 +438,7 @@ export async function handle(req, parts) {
             at: Date.now(),
             ...(task && { task }),
             newlyUnlocked: awardHouseRewards(w, number, task),
+            ...(preview && { regions: regionRewards(w, number) }),
             newlyAffordable: catalogFor(w)
               .filter(
                 (i) => !i.owned && i.price !== null && i.price > w.balance && i.price <= balance,
@@ -437,11 +448,12 @@ export async function handle(req, parts) {
           w.balance = balance;
           w.agentConnected = true;
           w.latestAward = receipt;
+          if (preview) w.level = roadmapLevel(w);
           w.revision++;
           tx.set(key, w);
           tx.set(rk, receipt);
-          tx.set('award-count', number);
-          tx.set('award-' + number, receipt);
+          tx.set(ledger + 'award-count', number);
+          tx.set(ledger + 'award-' + number, receipt);
           return { receipt };
         }),
         topic,

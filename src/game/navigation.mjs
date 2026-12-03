@@ -1,3 +1,4 @@
+import { regionFor } from './regions.mjs';
 import { furnitureClearance } from './house.mjs';
 import pondGates from './pond-gates.json' with { type: 'json' };
 import surfaces from './scene-surfaces.json' with { type: 'json' };
@@ -66,6 +67,7 @@ export function walkable(area, x, z, collisions = true, obstacles = []) {
       !touchesBox(x + 4.13, z - 2.31, 0.535, 0.605)
     );
   }
+  if (regionFor(area)) return z >= -0.9;
   if (area !== 'pond') return true;
   return (
     !touchesGate(x, z) &&

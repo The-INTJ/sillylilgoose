@@ -2,6 +2,7 @@
 import { useEffect, useMemo } from 'react';
 import { useTexture, RoundedBox } from '@react-three/drei';
 import { RepeatWrapping, SRGBColorSpace } from 'three';
+import { glazes, hearthTiles, regionOpen } from '../regions.mjs';
 import { furnishing, furnishings, roomLayout } from '../house.mjs';
 
 const textureFiles = Object.fromEntries(
@@ -121,7 +122,17 @@ function Lamp() {
     </group>
   );
 }
-const models = { chair: Chair, painting: Painting, shelf: Shelf, plant: Plant, lamp: Lamp };
+export function Vase({ glaze }) {
+  const body = glazes[glaze] ?? '#dfc3a2';
+  return <group>
+    <Round at={[0, 0.28, 0]} size={[0.31, 0.28, 0.31]} color={body} />
+    <Spool at={[0, 0.48, 0]} top={0.11} bottom={0.22} height={0.22} color={body} />
+    <Spool at={[0, 0.61, 0]} top={0.15} bottom={0.1} height={0.12} color={body} />
+    <Spool at={[0, 0.672, 0]} top={0.1} bottom={0.1} height={0.008} color="#73594f" />
+    <Spool at={[0, 0.12, 0]} top={0.23} bottom={0.21} height={0.04} color="#b67e58" />
+  </group>;
+}
+const models = { vase: Vase, chair: Chair, painting: Painting, shelf: Shelf, plant: Plant, lamp: Lamp };
 
 function Wallpaper({ surface, source }) {
   const map = useMemo(() => {
@@ -142,10 +153,15 @@ function Wallpaper({ surface, source }) {
 }
 export default function Furnishings({ world, room }) {
   const layout = roomLayout(world, room);
-  const textures = useTexture(textureFiles);
+  const sources = useMemo(() => world.roadmapPreview ? textureFiles :
+    Object.fromEntries(Object.entries(textureFiles).filter(([id]) => !furnishing(id).region)), [world.roadmapPreview]);
+  const textures = useTexture(sources);
   const paper = textures[layout.wallpaper];
   return (
     <group>
+      {regionOpen(world, 'hollow') && hearthTiles[world.regionStyles?.hearth] &&
+        [-2, -1, 0, 1, 2].map((i) => <Board key={i} at={[i * 0.36, 0.19, -2.18]}
+          size={[0.35, 0.05, 0.26]} color={hearthTiles[world.regionStyles.hearth]} radius={0.012} />)}
       {paper && room.wallpaper && <Wallpaper surface={room.wallpaper} source={paper} />}
       {room.spots.map((spot) => {
         const piece = layout.pieces[spot.id];
@@ -157,7 +173,7 @@ export default function Furnishings({ world, room }) {
               position={spot.position}
               rotation={[0, (piece.turn * Math.PI) / 2, 0]}
             >
-              <Model finish={furnishing(piece.finish)} texture={textures[piece.item]} />
+              <Model glaze={piece.finish} finish={furnishing(piece.finish)} texture={textures[piece.item]} />
             </group>
           )
         );

@@ -2,6 +2,7 @@
 import Image from 'next/image';
 import { useState } from 'react';
 import { Flower2, Sprout, ShoppingBasket } from 'lucide-react';
+import { regionOpen } from '../regions.mjs';
 import { catalog, decorSlots, displayed, equipLabel } from '../world.mjs';
 
 export default function Keepsakes({ world, busy, act, onShop }) {
@@ -15,6 +16,14 @@ export default function Keepsakes({ world, busy, act, onShop }) {
   return (
     <>
       <h3>little keepsakes</h3>
+      {regionOpen(world, 'hollow') && (
+        <label>Eddy’s skin
+          <select aria-label="Eddy’s skin" disabled={busy} value={world.regionStyles?.skin ?? ''}
+            onChange={(e) => act({ type: 'style', slot: 'skin', value: e.target.value || null })}>
+            <option value="">original mint</option><option value="ember">ember</option>
+          </select>
+        </label>
+      )}
       {collection.length > 0 && (
         <>
           <label>
