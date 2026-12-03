@@ -37,6 +37,16 @@ const read = await getFirestore(admin(), 'goose-world')
   .doc('world-sandbox')
   .get();
 assert.equal(JSON.parse(read.data().json).level, 2);
+process.env.GOOSE_ROADMAP_PREVIEW = '1';
+for (const completionId of ['emulator-abc', 'sandbox-second']) {
+  await call('earnings', { completionId, points: 2 }, process.env.GOOSE_DEV_KEY);
+}
+const milestone = () => call('earnings', { completionId: 'sandbox-third', points: 0, task: { tags: ['home'] } }, process.env.GOOSE_DEV_KEY);
+const [original, retry] = await Promise.all([milestone(), milestone()]);
+assert.deepEqual(original.receipt, retry.receipt);
+assert.deepEqual(original.receipt.regions.map((r) => r.id), ['meadow']);
+assert.equal((await call('world', null, process.env.GOOSE_DEV_KEY)).world.level, 3);
+assert.equal((await call('world', null, process.env.GOOSE_AGENT_KEY)).world.balance, 7);
 const denied = await fetch(
   'http://' +
     process.env.FIRESTORE_EMULATOR_HOST +

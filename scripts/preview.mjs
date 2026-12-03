@@ -3,7 +3,8 @@ import { mkdirSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { spawn } from 'node:child_process';
 
-const dir = resolve(process.env.GOOSE_PREVIEW_DIR || '.goose-preview');
+const roadmapPreview = process.argv.includes('--roadmap');
+const dir = resolve(process.env.GOOSE_PREVIEW_DIR || (roadmapPreview ? '.goose-preview/roadmap' : '.goose-preview'));
 mkdirSync(dir, { recursive: true });
 const file = resolve(dir, 'credentials.json');
 if (!existsSync(file)) {
@@ -18,10 +19,11 @@ if (!existsSync(file)) {
 const env = {
   ...process.env,
   ...JSON.parse(readFileSync(file, 'utf8')),
+  ...(roadmapPreview && { GOOSE_ROADMAP_PREVIEW: '1' }),
   GOOSE_LOCAL_PREVIEW: '1',
   GOOSE_PREVIEW_DIR: dir,
 };
-const port = process.env.PORT || '3028';
+const port = process.env.PORT || (roadmapPreview ? '3038' : '3028');
 console.log('Local game preview at http://127.0.0.1:' + port + ' — test credentials in ' + file);
 const child = spawn(
   process.execPath,

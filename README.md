@@ -31,6 +31,14 @@ This first completion unlocks a story shelf, clover wallpaper, rose seat fabric 
 
 New rooms register their scene area, stable floor/room ID, placement spots and wallpaper surface in [the house catalog](src/game/house.mjs). Layouts are stored per room and unlocks are shared across the house. Adding rooms requires no rewrite of existing saved layouts.
 
+## Task-earned regions in the developer preview
+
+Run `npm run preview:roadmap`, open **http://127.0.0.1:3038**, and choose **developer login**. Use `GOOSE_TEST_PASSWORD` from the local `.goose-preview/roadmap/credentials.json` file. This command enables `GOOSE_ROADMAP_PREVIEW=1` and keeps a separate local save. Open the wrench and choose **simulate one task**. Lantern Meadow opens at 3 cumulative sandbox completions, Pebblebrook at 6, and Cinder Hollow at 9. Older receipts count. Each milestone includes its designs immediately. Open the paint roller for wallpaper, vase glazes and hearth tiles, or inventory for Eddy’s ember skin. Open **nearby places** to visit a region. The home button returns Eddy to the cottage.
+
+The server checks both the flag and sandbox credentials. The developer key can POST simulated tasks to `/api/v1/earnings` while the flag is on. It accepts the same completion IDs, retries, points and optional task metadata as the player-agent endpoint, with separate sandbox receipts and balances. Each milestone receipt lists the region and its designs in `regions`. Removing the flag returns a visiting tester to the pond on the next world read. Saved designs and earned access return when the flag is enabled again.
+
+Run `node tests/browser.mjs --roadmap` for the desktop and touch preview checks. The [roadmap](docs/roadmap-preview.md) describes the rewards.
+
 ## Music and idle moments
 
 The cottage waltz and pond tune start after a click, tap or keypress. Settings remembers music volume, effects volume and mute on this device. The frog’s toe pads sound on contact with wood or grass. Player, pond neighbor and lit-hearth moments recur after 30–45 visible seconds. The lavender book rises, turns and settles into its slot every three minutes in the cottage.

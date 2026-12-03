@@ -1,5 +1,6 @@
 'use client';
 import { useState } from 'react';
+import { taskCount } from '../regions.mjs';
 import { ambientActors } from '../ambient.mjs';
 import { houseCatalog } from '../house.mjs';
 import { pondConnected } from '../experience.mjs';
@@ -14,7 +15,7 @@ import {
   labels,
   frogPoses,
 } from '../world.mjs';
-export default function Workbench({ world, run }) {
+export default function Workbench({ world, run, reportTask }) {
   const [target, setTarget] = useState('door'),
     [value, setValue] = useState(10),
     [item, setItem] = useState('seeds'),
@@ -30,12 +31,33 @@ export default function Workbench({ world, run }) {
       setReport(JSON.stringify(e.data || { error: e.message }, null, 2));
     }
   }
+  const [simulating, setSimulating] = useState(false);
+  const [completionId, setCompletionId] = useState('');
+  async function simulate() {
+    setSimulating(true);
+    const id = completionId || crypto.randomUUID();
+    setCompletionId(id);
+    try {
+      const receipt = await reportTask(id);
+      setReport(JSON.stringify(receipt, null, 2));
+      setCompletionId('');
+    } catch (e) {
+      setReport(e.message);
+    } finally {
+      setSimulating(false);
+    }
+  }
   const one = (type, props = {}) => execute([{ type, ...props }]);
   return (
     <div className="workbench">
       <p className="muted">
         sandbox save · level {world.level} · {world.area} [{world.pos.join(', ')}]
       </p>
+      {world.roadmapPreview && <fieldset>
+        <legend>task milestones</legend>
+        <span>{taskCount(world)} recorded tasks</span>
+        <button disabled={simulating} onClick={simulate}>simulate one task</button>
+      </fieldset>}
       <fieldset>
         <legend>character</legend>
         <select
@@ -196,7 +218,7 @@ export default function Workbench({ world, run }) {
         {houseCatalog(world).map((item) => (
           <button
             key={item.id}
-            disabled={item.unlocked}
+            disabled={item.unlocked || Boolean(item.region)}
             onClick={() => one('unlock', { item: item.id })}
           >
             {item.unlocked ? 'available' : 'unlock'} · {item.name}

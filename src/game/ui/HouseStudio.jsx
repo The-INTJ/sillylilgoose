@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { Check, LockKeyhole, RotateCw } from 'lucide-react';
 import { available, furnishing, furnishings, roomLayout, roomSections } from '../house.mjs';
+import { regionOpen, glazes, hearthTiles } from '../regions.mjs';
 import './house-studio.css';
 
 const tabs = { floor: 'furniture', wall: 'wall art', wallpaper: 'wallpaper' };
@@ -54,12 +55,20 @@ export default function HouseStudio({ world, room, selection, select, busy, act,
     setStatus('');
     select(next);
   };
-  const choices = furnishings.filter((i) => i.kind === section);
+  const choices = furnishings.filter((i) => i.kind === section && (!i.region || world.roadmapPreview));
   return (
     <div className="houseStudio">
       <p className="roomAddress">
         {room.name} <span>·</span> {room.floor}
       </p>
+      {regionOpen(world, 'hollow') && <label className="studioField">
+        hearth tiles
+        <select aria-label="hearth tiles" disabled={busy} value={world.regionStyles?.hearth ?? ''}
+          onChange={(e) => act({ type: 'style', slot: 'hearth', value: e.target.value || null })}>
+          <option value="">original stone</option>
+          {Object.keys(hearthTiles).map((id) => <option key={id}>{id}</option>)}
+        </select>
+      </label>}
       <div className="studioTabs" role="group" aria-label="decoration category">
         {roomSections(room).map((key) => (
           <button
@@ -123,6 +132,14 @@ export default function HouseStudio({ world, room, selection, select, busy, act,
               </button>
             </div>
           )}
+          {item.model === 'vase' && <label className="studioField">
+            vase glaze
+            <select aria-label="vase glaze" disabled={busy} value={piece.finish ?? ''}
+              onChange={(e) => change('glaze', { item: e.target.value || null })}>
+              <option value="">warm porcelain</option>
+              {Object.keys(glazes).map((id) => <option key={id}>{id}</option>)}
+            </select>
+          </label>}
           {item.model === 'chair' && (
             <label className="studioField">
               seat fabric

@@ -1,3 +1,4 @@
+import { regionOpen, glazes } from './regions.mjs';
 import { requireThat } from './validation.mjs';
 import surfaces from './scene-surfaces.json' with { type: 'json' };
 
@@ -48,6 +49,10 @@ export const rooms = [
 ];
 
 export const furnishings = [
+  { id: 'moth-paper', name: 'mothwing wallpaper', kind: 'wallpaper', region: 'meadow',
+    texture: '/game/mothwing.png', hint: 'open lantern meadow' },
+  { id: 'brook-vase', name: 'brookside vase', kind: 'floor', region: 'brook', model: 'vase',
+    hint: 'open pebblebrook' },
   {
     id: 'oak-chair',
     name: 'honeywood chair',
@@ -136,11 +141,16 @@ export function roomSelection(room, previous) {
   return { section, spot: (spots.find((spot) => spot.id === previous.spot) ?? spots[0])?.id };
 }
 export const available = (world, item) =>
-  !item.rule ||
+  item.region ? regionOpen(world, item.region) : !item.rule ||
   (item.rule.count && world.latestAward?.number >= item.rule.count) ||
   (world.house?.unlocked ?? []).includes(item.id);
-export const roomLayout = (world, room) =>
-  world.house?.rooms?.[room.id] ?? { wallpaper: null, pieces: {} };
+export function roomLayout(world, room) {
+  const layout = world.house?.rooms?.[room.id] ?? { wallpaper: null, pieces: {} };
+  if (world.roadmapPreview) return layout;
+  const visible = (id) => !furnishing(id)?.region;
+  return { ...layout, wallpaper: visible(layout.wallpaper) ? layout.wallpaper : null,
+    pieces: Object.fromEntries(Object.entries(layout.pieces).filter(([, piece]) => visible(piece.item))) };
+}
 export const furnitureClearance = 0.62;
 export function furnitureObstacles(world) {
   const room = roomForArea(world?.area);
@@ -151,7 +161,8 @@ export function furnitureObstacles(world) {
     .map(({ position: [x, , z] }) => [x, z]);
 }
 function checkVacant(world, layout, spot) {
-  requireThat(!layout.pieces[spot.id], 'this spot is occupied', 409);
+  const existing = furnishing(layout.pieces[spot.id]?.item);
+  requireThat(!existing || (existing.region && !world.roadmapPreview), 'this spot is occupied', 409);
   if (spot.kind === 'floor') {
     const [x, , z] = spot.position;
     requireThat(
@@ -162,14 +173,14 @@ function checkVacant(world, layout, spot) {
   }
 }
 export function houseCatalog(world) {
-  return furnishings.map((item) => ({ ...item, unlocked: available(world, item) }));
+  return furnishings.filter((item) => !item.region || world.roadmapPreview).map((item) => ({ ...item, unlocked: available(world, item) }));
 }
 
 export function awardHouseRewards(world, number, task) {
   const hour = task?.completedAt ? Number(task.completedAt.slice(11, 13)) : null;
   const unlocked = furnishings
     .filter((item) => {
-      if (available(world, item)) return false;
+      if (item.region || available(world, item)) return false;
       const { count, tag, minutes, evening } = item.rule;
       return (
         (!count || number >= count) &&
@@ -213,7 +224,7 @@ export function arrange(world, cmd) {
     layout.pieces[spot.id] = { item: item.id, turn: 0, finish: null };
     return item.name + ' placed';
   }
-  requireThat(piece, 'this spot is empty', 409);
+  requireThat(piece && available(world, furnishing(piece.item)), 'this spot is empty', 409);
   switch (cmd.action) {
     case 'move': {
       const target = room.spots.find((s) => s.id === cmd.to && s.kind === spot.kind);
@@ -227,6 +238,10 @@ export function arrange(world, cmd) {
       requireThat(spot.kind === 'floor', 'only floor furniture can turn');
       piece.turn = (piece.turn + 1) % 4;
       return 'turned a quarter turn';
+    case 'glaze':
+      requireThat(piece.item === 'brook-vase' && (cmd.item === null || Object.hasOwn(glazes, cmd.item)), 'choose a vase glaze');
+      piece.finish = cmd.item;
+      return 'vase reglazed';
     case 'finish':
       requireThat(furnishing(piece.item)?.model === 'chair', 'this piece has no upholstery');
       if (cmd.item !== null) {

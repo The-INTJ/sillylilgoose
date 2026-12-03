@@ -6,6 +6,7 @@ import { once } from 'node:events';
 import { createServer } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import { checkRoadmap } from './roadmap-browser.mjs';
 import atlas from '../src/game/sound-atlas.json' with { type: 'json' };
 
 const dir = await mkdtemp(path.join(os.tmpdir(), 'little-pond-browser-'));
@@ -14,8 +15,9 @@ await once(socket, 'listening');
 const port = socket.address().port;
 await new Promise((resolve) => socket.close(resolve));
 const url = 'http://127.0.0.1:' + port;
+const roadmapRun = process.argv.includes('--roadmap');
 const child = spawn(process.execPath, ['scripts/preview.mjs'], {
-  env: { ...process.env, PORT: String(port), GOOSE_PREVIEW_DIR: dir, GOOSE_BROWSER_TEST: '1' },
+  env: { ...process.env, PORT: String(port), GOOSE_PREVIEW_DIR: dir, GOOSE_BROWSER_TEST: '1', GOOSE_ROADMAP_PREVIEW: roadmapRun ? '1' : '0' },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
 let log = '',
@@ -151,6 +153,11 @@ try {
     const page = await context.newPage();
     activePage = page;
     page.on('pageerror', (e) => errors.push(e.message));
+    if (roadmapRun) {
+      await checkRoadmap({ page, url, creds, mobile, capture });
+      await context.close();
+      continue;
+    }
     // Observe real Web Audio sources after decoding; no audio APIs or assets are stubbed.
     await page.addInitScript(() => {
       window.playedGooseSounds = [];

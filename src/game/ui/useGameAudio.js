@@ -34,7 +34,7 @@ export function useGameAudio(area) {
     };
   }, []);
   useEffect(() => {
-    audio.current?.location(area || null);
+    audio.current?.location(area && area !== 'cottage' ? 'pond' : area || null);
   }, [area]);
   function adjust(key, value) {
     const next = { ...prefs, [key]: value };
