@@ -43,7 +43,7 @@ export const regions = [
   },
 ];
 export const regionFor = (area) => regions.find((r) => r.id === area);
-export const taskCount = (world) => world.latestAward?.number ?? 0;
+export const taskCount = (world) => world.latestAward?.taskCount ?? world.latestAward?.number ?? 0;
 export const regionOpen = (world, id) => {
   const region = regionFor(id);
   return Boolean(world.roadmapPreview && region && taskCount(world) >= region.tasks);

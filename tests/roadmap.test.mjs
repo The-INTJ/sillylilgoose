@@ -45,7 +45,7 @@ test('task receipts open each sandbox region and its designs, independently of v
     request('earnings', who, {
       completionId: 'task-' + n,
       points: 0,
-      task: { tags: ['creative'] },
+      task: { tags: ['home'] },
     });
   const script = (steps, status = 200) => request('dev', 'developer', { steps }, status);
   const arrange = (action, item, spot = 'entry') =>
@@ -79,16 +79,25 @@ test('task receipts open each sandbox region and its designs, independently of v
     tx.set('world-sandbox', legacy);
     tx.set('sandbox-award-count', 2);
   });
+  const { receipt: bonus } = await request('earnings', 'developer', {
+    completionId: 'mini:bonus', points: 40, task: { eventType: 'mini-completion' },
+  });
+  assert.equal(bonus.number, 3);
+  assert.equal(bonus.taskCount, 2);
+  assert.deepEqual(bonus.regions, []);
+  assert.equal((await world()).level, legacy.level);
+  assert.equal((await request('catalog', tester)).furnishings.find((f) => f.id === 'plum-paper').unlocked, false);
   const [first, retry] = await Promise.all([simulate(3), simulate(3, tester)]);
   assert.deepEqual(first, retry);
   assert.deepEqual(first.receipt.regions, [
     { id: 'meadow', name: regions[0].name, designs: regions[0].designs },
   ]);
-  assert.ok(first.receipt.newlyUnlocked.includes('clover-paper'));
+  assert.ok(first.receipt.newlyUnlocked.includes('herb-pot'));
   await script([{ type: 'snapshot' }]);
   for (let n = 4; n <= 9; n++) {
     const { receipt } = await simulate(n);
-    assert.equal(receipt.number, n);
+    assert.equal(receipt.taskCount, n);
+    assert.equal(receipt.number, n + 1);
     assert.deepEqual(
       receipt.regions.map((r) => r.id),
       regions.filter((r) => r.tasks === n).map((r) => r.id),
@@ -145,7 +154,7 @@ test('task receipts open each sandbox region and its designs, independently of v
   assert.equal(layout.pieces.entry.finish, 'celadon');
   assert.equal(layout.wallpaper, 'moth-paper');
   await script([{ type: 'restore' }]);
-  assert.equal((await world()).latestAward.number, 9);
+  assert.equal((await world()).latestAward.taskCount, 9);
   assert.equal((await world()).level, 5);
   assert.equal(
     restoreWorld({ ...legacy, level: 1, latestAward: { number: 9 } }, true).lilySettled,

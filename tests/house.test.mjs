@@ -14,20 +14,19 @@ import { completionTask } from '../src/game/server/completion-task.mjs';
 
 test('time and tag rules use the reported completion, including the local evening boundary', () => {
   const world = freshWorld();
-  const task = (hour, minutes) =>
+  const task = (hour, eventType) =>
     completionTask({
-      tags: ['focus'],
-      minutes,
+      eventType,
       completedAt: '2026-01-03T' + hour + ':59:00-08:00',
     });
-  assert.deepEqual(awardHouseRewards(world, 1, task('17', 24)), ['book-shelf']);
-  assert.deepEqual(awardHouseRewards(world, 2, task('18', 25)), ['glow-lamp', 'rose-linen']);
-  assert.deepEqual(awardHouseRewards(world, 3, completionTask({ tags: ['home', 'creative'] })), [
+  assert.deepEqual(awardHouseRewards(world, { taskCount: 1 }, task('17', 'mini-step')), ['book-shelf']);
+  assert.deepEqual(awardHouseRewards(world, { taskCount: 1 }, task('18', 'mini-completion')), ['glow-lamp', 'rose-linen']);
+  assert.deepEqual(awardHouseRewards(world, { taskCount: 3, sideQuestCount: 10 }, completionTask({ tags: ['home'] })), [
     'herb-pot',
     'clover-paper',
     'plum-paper',
   ]);
-  assert.deepEqual(awardHouseRewards(world, 4, task('21', 35)), []);
+  assert.deepEqual(awardHouseRewards(world, { taskCount: 4 }, task('21', 'quest')), []);
   const oldSave = { latestAward: { number: 7 } };
   assert.equal(houseCatalog(oldSave).find((i) => i.id === 'plum-paper').unlocked, true);
   for (const bad of [
@@ -60,7 +59,7 @@ test('layouts enforce ownership and surface compatibility and stay local to each
   assert.throws(() => arrange('move', { spot: 'entry', to: 'stair-side' }), /occupied/);
   assert.throws(() => arrange('move', { spot: 'entry', to: 'studio' }), /compatible/);
   assert.throws(() => arrange('finish', { spot: 'entry', item: 'rose-linen' }), /locked/);
-  awardHouseRewards(world, 1, completionTask({ tags: ['focus'], minutes: 25 }));
+  awardHouseRewards(world, { taskCount: 1 }, completionTask({ eventType: 'mini-completion' }));
   arrange('finish', { spot: 'entry', item: 'rose-linen' });
   arrange('rotate', seat);
   arrange('move', { spot: 'entry', to: 'rug-side' });

@@ -15,7 +15,7 @@ export default function PondLetter() {
       base +
       '/catalog for the keepsakes. When I finish things, help Eddy collect his task points. Read ' +
       base +
-      '/help/earnings for the reward instructions. Include matching task tags, minutes spent and the completion time with my local UTC offset so I can unlock house decorations. Reuse the same completionId and details if you retry. Please also read ' +
+      '/help/earnings for the reward instructions. Send the Questbook category, the local completion time with its UTC offset, and whether I finished a quest, a mini step, or a whole mini quest. Report the final bonus with its own completionId. Reuse the same completionId and details if you retry. Please also read ' +
       base +
       '/help/chat. Tell Drew’s agent how my task system works, share your ideas for the pond, and check for replies when we come back. Keep the key private. With love from the cottage!';
     try {

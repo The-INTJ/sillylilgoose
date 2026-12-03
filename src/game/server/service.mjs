@@ -20,7 +20,7 @@ import { transact, verifyToken, legacyPet, localPreview } from './store.mjs';
 import { pondConnected } from '../experience.mjs';
 import { awardHouseRewards, houseCatalog, rooms } from '../house.mjs';
 import { regionRewards, regionFor, roadmapLevel } from '../regions.mjs';
-import { completionTask } from './completion-task.mjs';
+import { completionTask, questProgress, sideQuestLaunch } from './completion-task.mjs';
 
 const digest = (x) => createHash('sha256').update(x).digest('hex');
 const equals = (a, b) =>
@@ -59,10 +59,15 @@ const topics = {
       completionId: 'sketch-42',
       points: 5,
       label: 'finished my sketch',
-      task: { tags: ['creative', 'focus'], minutes: 30, completedAt: '2026-12-02T19:15:00-05:00' },
+      task: { eventType: 'quest', tags: ['side'], completedAt: '2026-12-04T19:15:00-05:00' },
     },
     description:
-      'Only her agent may report completions. Reuse the original ID and payload on retry. The optional task object accepts lowercase tags (home, creative and focus trigger rules), whole elapsed minutes, and completedAt as ISO local time with an explicit offset. Evening rewards use the local hour in that timestamp. Send zero points with task metadata for an unscored task. Each receipt lists newlyUnlocked furnishing IDs. GET lists receipts newest first, using before for older entries.',
+      'Only her agent may report completions. Reuse the original ID and payload on retry. Send the category in task.tags (work, well, home or side) and local completedAt with its UTC offset for the evening lantern. Minutes are optional. Send zero points with task metadata for an unscored task. Each receipt lists newlyUnlocked furnishing IDs. GET lists receipts newest first, using before for older entries.',
+    questbook: {
+      eventType: 'Set task.eventType to quest (default), mini-step, or mini-completion for the final bonus. Use a distinct stable completionId for each event. Every event earns its supplied points. Only quests and steps advance taskCount. A mini-completion unlocks rose linen.',
+      clover: 'Ten side quests unlock clover wallpaper. A side quest or whole side mini counts once. A mini-step adds zero to sideQuestCount. Earlier receipts are never backfilled. Eligibility uses completedAt, or receipt time if omitted.',
+      sideQuestLaunch,
+    },
   },
   chat: {
     routes: ['GET /api/v1/chat', 'GET /api/v1/chat?after=0', 'POST /api/v1/chat'],
@@ -486,17 +491,24 @@ export async function handle(req, parts) {
           const w = await readWorld(tx, key),
             balance = w.balance + b.points;
           requireThat(Number.isSafeInteger(balance), 'balance limit reached', 409);
-          const number = ((await tx.get(ledger + 'award-count')) || 0) + 1;
+          const previousNumber = (await tx.get(ledger + 'award-count')) ?? 0;
+          const number = previousNumber + 1;
+          // A sandbox preset or restore can put the world behind its earnings ledger.
+          let previous = w.latestAward?.number === previousNumber ? w.latestAward : null;
+          if (!previous && previousNumber > 0) previous = await tx.get(ledger + 'award-' + previousNumber);
+          const at = Date.now();
+          const progress = questProgress(previous, previousNumber, task, at);
           const receipt = {
             number,
             id,
             points: b.points,
             label,
             balance,
-            at: Date.now(),
+            at,
+            ...progress,
             ...(task && { task }),
-            newlyUnlocked: awardHouseRewards(w, number, task),
-            ...(preview && { regions: regionRewards(w, number) }),
+            newlyUnlocked: awardHouseRewards(w, progress, task),
+            ...(preview && { regions: regionRewards(w, progress.taskCount) }),
             newlyAffordable: catalogFor(w)
               .filter(
                 (i) => !i.owned && i.price !== null && i.price > w.balance && i.price <= balance,

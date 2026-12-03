@@ -24,12 +24,12 @@ async function call(path, body, key) {
 const report = () =>
   call(
     'earnings',
-    { completionId: 'emulator-abc', points: 7, task: { tags: ['creative'] } },
+    { completionId: 'emulator-abc', points: 7, task: { eventType: 'mini-step', tags: ['home'] } },
     process.env.GOOSE_AGENT_KEY,
   );
 const both = await Promise.all([report(), report()]);
 assert.deepEqual(both[0].receipt, both[1].receipt);
-assert.deepEqual(both[0].receipt.newlyUnlocked, ['book-shelf', 'clover-paper']);
+assert.deepEqual(both[0].receipt.newlyUnlocked, ['book-shelf', 'herb-pot']);
 assert.equal((await call('world', null, process.env.GOOSE_AGENT_KEY)).world.balance, 7);
 assert.equal((await call('dev', { steps: questScript }, process.env.GOOSE_DEV_KEY)).world.level, 2);
 const read = await getFirestore(admin(), 'goose-world')

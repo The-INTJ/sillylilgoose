@@ -1,5 +1,7 @@
 import { requireThat } from '../validation.mjs';
 
+export const sideQuestLaunch = '2026-12-03T19:40:00Z';
+
 // Keep the supplied offset so delayed reports earn the reward for the player's local evening.
 function localTimestamp(value) {
   const match =
@@ -23,8 +25,12 @@ export function completionTask(task) {
       typeof task === 'object' &&
       !Array.isArray(task) &&
       Object.keys(task).length &&
-      Object.keys(task).every((key) => ['tags', 'minutes', 'completedAt'].includes(key)),
-    'task accepts tags, minutes and completedAt',
+      Object.keys(task).every((key) => ['eventType', 'tags', 'minutes', 'completedAt'].includes(key)),
+    'task accepts eventType, tags, minutes and completedAt',
+  );
+  requireThat(
+    task.eventType === undefined || ['quest', 'mini-step', 'mini-completion'].includes(task.eventType),
+    'eventType must be quest, mini-step or mini-completion',
   );
   const tags = task.tags === undefined ? [] : task.tags;
   requireThat(
@@ -42,5 +48,15 @@ export function completionTask(task) {
     tags: [...new Set(tags)].sort(),
     minutes: task.minutes ?? null,
     completedAt: task.completedAt === undefined ? null : localTimestamp(task.completedAt),
+    ...(task.eventType !== undefined && { eventType: task.eventType }),
+  };
+}
+
+export function questProgress(previous, previousNumber, task, receivedAt) {
+  const countsForClover = task?.tags.includes('side') && task.eventType !== 'mini-step' &&
+    (task.completedAt ? Date.parse(task.completedAt) : receivedAt) >= Date.parse(sideQuestLaunch);
+  return {
+    taskCount: (previous?.taskCount ?? previousNumber) + (task?.eventType === 'mini-completion' ? 0 : 1),
+    sideQuestCount: (previous?.sideQuestCount ?? 0) + (countsForClover ? 1 : 0),
   };
 }

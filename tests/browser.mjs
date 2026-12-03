@@ -317,26 +317,26 @@ try {
       await expect(page.getByRole('checkbox', { name: 'mute all sound' })).toBeChecked();
       await page.getByRole('checkbox', { name: 'mute all sound' }).uncheck();
       await page.getByRole('button', { name: 'sign out / switch login' }).click();
-      const credit = () =>
+      const credit = (payload) =>
         fetch(url + '/api/v1/earnings', {
           method: 'POST',
           headers: {
             authorization: 'Bearer ' + creds.GOOSE_AGENT_KEY,
             'Content-Type': 'application/json',
           },
-          body: JSON.stringify({
-            completionId: 'browser-award',
-            points: 5,
-            label: 'finished the sketch',
-            task: {
-              tags: ['creative', 'focus', 'home'],
-              minutes: 30,
-              completedAt: '2026-01-01T18:10:00-05:00',
-            },
-          }),
+          body: JSON.stringify(payload),
         }).then((r) => r.json());
-      assert.equal((await credit()).receipt.balance, 5);
-      assert.equal((await credit()).receipt.balance, 5);
+      await credit({ completionId: 'home', points: 0, task: { tags: ['home'] } });
+      const completedAt = '2026-12-04T18:10:00-05:00';
+      for (let i = 1; i <= 9; i++) {
+        await credit({ completionId: 'side-' + i, points: 0, task: { tags: ['side'], completedAt } });
+      }
+      const bonus = {
+        completionId: 'sketch:bonus', points: 5, label: 'finished the sketch',
+        task: { eventType: 'mini-completion', tags: ['side'], completedAt },
+      };
+      assert.equal((await credit(bonus)).receipt.balance, 5);
+      assert.equal((await credit(bonus)).receipt.balance, 5);
       await page.getByRole('button', { name: 'come inside' }).click();
       await expect(page.getByText('at home', { exact: true })).toBeVisible();
       await decorate(page, false);

@@ -207,7 +207,7 @@ test('a real completion atomically unlocks reusable decor without spending or ed
   const payload = {
     completionId: 'after-dinner-art',
     points: 0,
-    task: { tags: ['creative', 'focus'], minutes: 25, completedAt: '2026-01-01T19:00:00-05:00' },
+    task: { eventType: 'mini-completion', tags: ['home'], completedAt: '2026-12-04T19:00:00-05:00' },
   };
   assert.equal((await call('earnings', payload, player)).status, 403);
   assert.equal(
@@ -221,7 +221,7 @@ test('a real completion atomically unlocks reusable decor without spending or ed
   ]);
   assert.deepEqual(results[0].data.receipt, results[1].data.receipt);
   const receipt = results[0].data.receipt;
-  for (const id of ['clover-paper', 'glow-lamp', 'rose-linen'])
+  for (const id of ['herb-pot', 'glow-lamp', 'rose-linen'])
     assert.ok(receipt.newlyUnlocked.includes(id));
   assert.equal((await call('earnings', { ...payload, task: { minutes: 26 } }, agent)).status, 409);
   const unlocked = await getWorld(player);
@@ -231,13 +231,43 @@ test('a real completion atomically unlocks reusable decor without spending or ed
   const paper = {
     type: 'arrange',
     room: 'ground/hearthside',
-    action: 'paper',
-    item: 'clover-paper',
+    action: 'place',
+    spot: 'entry',
+    item: 'herb-pot',
     revision: unlocked.revision,
   };
   assert.equal((await call('play', paper, agent)).status, 403);
   assert.equal((await call('play', { ...paper, revision: before.revision }, player)).status, 409);
   assert.equal((await call('play', paper, player)).status, 200);
-  assert.equal((await getWorld(player)).house.rooms[paper.room].wallpaper, 'clover-paper');
+  assert.equal((await getWorld(player)).house.rooms[paper.room].pieces.entry.item, 'herb-pot');
   assert.deepEqual(await getWorld(tester), sandbox);
+});
+
+test('side quests count once per whole quest after launch, independently of XP and task credit', async () => {
+  const initial = (await call('world', null, agent)).data.world.latestAward;
+  const report = (completionId, eventType, completedAt = '2026-12-03T14:40:00-05:00') =>
+    call('earnings', { completionId, points: 5, task: { tags: ['side'], eventType, completedAt } }, agent);
+  const receipt = async (...args) => {
+    const result = await report(...args);
+    assert.equal(result.status, 200);
+    return result.data.receipt;
+  };
+  assert.equal((await receipt('before-launch', 'quest', '2026-12-03T14:39:59-05:00')).sideQuestCount, 0);
+  for (let side = 1; side <= 9; side++) {
+    assert.equal((await receipt('side-' + side, 'quest')).sideQuestCount, side);
+  }
+  const step = await receipt('ms4:2026-12-03', 'mini-step');
+  assert.equal(step.sideQuestCount, 9);
+  assert.equal(step.taskCount, initial.taskCount + 11);
+  assert.ok(!step.newlyUnlocked.includes('clover-paper'));
+  const [bonus, retry] = await Promise.all([
+    receipt('m_screw:bonus', 'mini-completion'), receipt('m_screw:bonus', 'mini-completion'),
+  ]);
+  assert.deepEqual(retry, bonus);
+  assert.deepEqual([bonus.taskCount, bonus.number, bonus.balance], [step.taskCount, step.number + 1, step.balance + 5]);
+  assert.equal(bonus.sideQuestCount, 10);
+  assert.ok(bonus.newlyUnlocked.includes('clover-paper'));
+  assert.equal((await report('m_screw:bonus', 'quest')).status, 409);
+  assert.equal((await report('unknown', 'other')).status, 400);
+  assert.deepEqual((await receipt('side-11', 'quest')).newlyUnlocked, []);
 });

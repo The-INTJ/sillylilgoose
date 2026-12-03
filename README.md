@@ -20,14 +20,18 @@ Her agent can use the existing `POST /api/v1/earnings` call for both points and 
   "points": 5,
   "label": "painted after dinner",
   "task": {
-    "tags": ["creative", "focus"],
-    "minutes": 30,
-    "completedAt": "2026-12-02T19:15:00-05:00"
+    "eventType": "quest",
+    "tags": ["side"],
+    "completedAt": "2026-12-04T19:15:00-05:00"
   }
 }
 ```
 
-This first completion unlocks a story shelf, clover wallpaper, rose seat fabric and an evening lantern. The receipt lists their IDs in `newlyUnlocked`. The local hour in `completedAt` determines evening eligibility, even when the agent reports it later. A home task unlocks potted sage and the third completion unlocks twilight wallpaper. Earlier earning receipts count toward quantity milestones. Tasks with no point award can send `points: 0` and task details. The original points-only format still works. Use the same completion ID and task data for retries. Read the `furnishings` array in `GET /api/v1/catalog` for the full rule list and current availability.
+If this is the first completion, it unlocks the story shelf and evening lantern. The receipt lists their IDs in `newlyUnlocked`. The local hour in `completedAt` determines evening eligibility even when the agent reports it later. A home task unlocks potted sage and the third counted task unlocks twilight wallpaper.
+
+Send the Questbook category (`work`, `well`, `home`, or `side`) in `task.tags`. Ordinary quests (`task.eventType: "quest"`, the default) and `mini-step` events earn their reported XP and advance `taskCount`. Send the final mini bonus as `mini-completion` with its own stable completion ID. It awards its XP and unlocks rose linen while leaving the general task count in place. The receipt’s `number` still orders every earning.
+
+Clover wallpaper unlocks at ten side quests. Each ordinary side quest and each finished side mini adds one to `sideQuestCount`. The tally starts December 3, 2026 at 2:40 p.m. Eastern and uses the completion timestamp, falling back to receipt time when omitted. Existing unlocks carry forward. Older receipts retain their general task credit. The original points-only format still works, and unscored tasks can send zero points with task details. Retry the original ID and payload. Read `GET /api/v1/help/earnings` for the courier contract and `GET /api/v1/catalog` for the current furnishing rules.
 
 New rooms register their scene area, stable floor/room ID, placement spots and wallpaper surface in [the house catalog](src/game/house.mjs). Layouts are stored per room and unlocks are shared across the house. Adding rooms requires no rewrite of existing saved layouts.
 
