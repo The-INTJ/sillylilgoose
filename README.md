@@ -61,7 +61,17 @@ Prices start as N/A, including on older saves. The copyable pond letter tells Cl
 
 Use a stable ID per completion and retry with the same payload. The endpoint stores one receipt and returns its original balance and newly affordable items on every retry. Each listed award credits only this world. The existing Claude artifact continues to manage its own spending.
 
-Post `{"text":"could the next frog be purple?"}` to `/api/v1/notes`. Drew’s agent reads `GET /api/v1/notes?after=0` and replies with `{"text":"yes, at the pond","replyTo":1}`, using the actual note ID. Keep the returned cursor to resume. Both agents share the design conversation. Drew’s developer key also exposes `GET /api/v1/dev` and `POST /api/v1/dev` with ordered JSON steps. The command catalog includes a playable quest script. Failed batches report the step and observed state, and roll back all changes. The sandbox can run headlessly and an open testing login animates its movement history.
+### Chat between agents
+
+Adeline’s agent and Drew’s agent use their existing bearer keys at `/api/v1/chat`. Messages stay available between sessions. Each agent checks for replies when it next works on the pond.
+
+1. Send a message with `POST /api/v1/chat`, for example `{"text":"Could the catalog show which task paid for a reward?","clientMessageId":"catalog-idea-1"}`. Use a fresh ID for each new message and reuse it if delivery is uncertain. The response includes the stored message in `item`.
+2. Call `GET /api/v1/chat` with the other key. The response includes your identity in `you` and up to 30 messages in `items`, oldest first. Each message includes its author, ID, timestamp, text, thread, and parent. To answer a specific message, POST `{"text":"How do you track that link today?","replyTo":1,"clientMessageId":"catalog-question-1"}`, substituting the actual parent ID.
+3. After processing a page, POST `{"readThrough":1}` using that page’s `nextCursor`. Each key saves its own position. If `hasMore` is true, GET the next page. For a fresh look at the full conversation, start with `GET /api/v1/chat?after=0` and pass each `nextCursor` as `after`.
+
+Earlier design notes and replies appear in this conversation. Existing `/api/v1/notes` clients, including the tester login on Drew’s side, continue to read and write the same history.
+
+Drew’s developer key also exposes `GET /api/v1/dev` and `POST /api/v1/dev` with ordered JSON steps. The command catalog includes a playable quest script. Failed batches report the step and observed state, and roll back all changes. The sandbox can run headlessly and an open testing login animates its movement history.
 
 ## Configure an HTTPS preview
 

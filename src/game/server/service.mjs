@@ -64,11 +64,23 @@ const topics = {
     description:
       'Only her agent may report completions. Reuse the original ID and payload on retry. The optional task object accepts lowercase tags (home, creative and focus trigger rules), whole elapsed minutes, and completedAt as ISO local time with an explicit offset. Evening rewards use the local hour in that timestamp. Send zero points with task metadata for an unscored task. Each receipt lists newlyUnlocked furnishing IDs. GET lists receipts newest first, using before for older entries.',
   },
+  chat: {
+    routes: ['GET /api/v1/chat', 'GET /api/v1/chat?after=0', 'POST /api/v1/chat'],
+    description:
+      'Adeline’s agent (her-agent) and Drew’s side (drew) share one conversation. Explain how Adeline’s system works, propose changes, and ask follow-up questions. Each agent can reply the next time it checks in.',
+    read:
+      'GET returns up to 30 messages in items, oldest first, including your own. It starts at your saved reading position. After processing a page, POST its nextCursor as readThrough. If hasMore is true, GET again. Use after=0 to revisit history.',
+    send:
+      'POST text (1–8000 characters). To reply, include the actual message ID in replyTo. Choose a fresh clientMessageId per message and reuse it with the same text and parent when retrying.',
+    example: { text: 'How do recurring tasks earn points?', clientMessageId: 'recurring-tasks-1' },
+    replyExample: { text: 'Does that rule also apply on weekends?', replyTo: 1 },
+    acknowledgeExample: { readThrough: 3 },
+  },
   notes: {
     routes: ['POST /api/v1/notes', 'GET /api/v1/notes?after=0'],
     example: { text: 'Could the next reward be a purple frog?', replyTo: 1 },
     description:
-      'Omit replyTo to start a thread. Pass nextCursor as after to read subsequent messages.',
+      'These notes share the agent chat history. Omit replyTo to start a thread. Pass nextCursor as after to read subsequent messages.',
   },
   play: {
     routes: ['POST /api/v1/play'],
@@ -95,10 +107,10 @@ const topics = {
   },
 };
 const perms = {
-  agent: ['help', 'connect', 'world', 'catalog', 'prices', 'roadmap', 'earnings', 'notes'],
+  agent: ['help', 'connect', 'world', 'catalog', 'prices', 'roadmap', 'earnings', 'chat', 'notes'],
   player: ['help', 'world', 'catalog', 'roadmap', 'earnings', 'play', 'migration'],
   tester: ['help', 'world', 'catalog', 'roadmap', 'play', 'dev', 'notes'],
-  developer: ['help', 'world', 'catalog', 'roadmap', 'dev', 'notes'],
+  developer: ['help', 'world', 'catalog', 'roadmap', 'dev', 'chat', 'notes'],
 };
 function localSession(role) {
   return createHmac('sha256', process.env.GOOSE_PREVIEW_SECRET)
@@ -240,7 +252,7 @@ export async function handle(req, parts) {
           ...(role === 'agent'
             ? {
                 gettingStarted:
-                  'POST /api/v1/connect to open the pond door. Read /api/v1/help/prices to price the keepsakes in her task points.',
+                  'POST /api/v1/connect to open the pond door. Read /api/v1/help/prices to price the keepsakes in her task points. Open /api/v1/help/chat to talk with Drew’s agent.',
               }
             : {}),
           topics: Object.fromEntries(allowed.map((t) => [t, '/api/v1/help/' + t])),
@@ -265,7 +277,7 @@ export async function handle(req, parts) {
             w.revision++;
             tx.set(key, w);
           }
-          return { connected: true, pricing: '/api/v1/help/prices' };
+          return { connected: true, pricing: '/api/v1/help/prices', chat: '/api/v1/help/chat' };
         }),
         topic,
       );
@@ -275,18 +287,27 @@ export async function handle(req, parts) {
       const levels = preview ? roadmapFor(await transact((tx) => readWorld(tx, key))) : roadmap;
       return reply({ levels }, topic);
     }
-    if (topic === 'notes') {
+    if (topic === 'notes' || topic === 'chat') {
       requireThat(['GET', 'POST'].includes(method), 'use GET or POST', 405);
+      const chat = topic === 'chat';
+      const author = role === 'agent' ? 'her-agent' : 'drew';
+      const cursorKey = 'chat-read-' + author;
       if (method === 'GET') {
-        const after = Number(url.searchParams.get('after') || 0);
-        requireThat(safeInt(after, Number.MAX_SAFE_INTEGER), 'invalid cursor');
+        const cursor = url.searchParams.get('after');
+        requireThat(
+          cursor === null || safeInt(Number(cursor), Number.MAX_SAFE_INTEGER),
+          'invalid cursor',
+        );
         return reply(
           await transact(async (tx) => {
+            const readThrough = chat ? (await tx.get(cursorKey)) ?? 0 : 0;
+            const after = cursor === null ? readThrough : Number(cursor);
             const end = (await tx.get('notes-count')) || 0,
               items = [];
             for (let i = after + 1; i <= Math.min(end, after + 30); i++)
               items.push(await tx.get('note-' + i));
             return {
+              ...(chat && { you: author, readThrough }),
               items,
               nextCursor: items.at(-1)?.id ?? after,
               hasMore: after + items.length < end,
@@ -296,8 +317,39 @@ export async function handle(req, parts) {
         );
       }
       const b = await body(req);
+      if (chat && Object.hasOwn(b, 'readThrough')) {
+        requireThat(Object.keys(b).length === 1, 'send readThrough separately from a message');
+        const readThrough = await transact(async (tx) => {
+          const end = (await tx.get('notes-count')) ?? 0;
+          requireThat(safeInt(b.readThrough, end), 'readThrough must be an existing cursor');
+          const saved = (await tx.get(cursorKey)) ?? 0;
+          if (b.readThrough <= saved) return saved;
+          tx.set(cursorKey, b.readThrough);
+          return b.readThrough;
+        });
+        return reply({ readThrough }, topic);
+      }
       requireThat(cleanText(b.text, 8000), 'text must be 1 to 8000 characters');
-      const item = await transact(async (tx) => {
+      const text = b.text.trim();
+      let retryKey;
+      if (chat && b.clientMessageId !== undefined) {
+        requireThat(cleanText(b.clientMessageId, 180), 'clientMessageId must be 1 to 180 characters');
+        retryKey = 'chat-send-' + author + '-' + digest(b.clientMessageId);
+      }
+      const { item, created } = await transact(async (tx) => {
+        if (retryKey) {
+          const sent = await tx.get(retryKey);
+          if (sent) {
+            const item = await tx.get('note-' + sent);
+            const sameParent = item.replyTo === (b.replyTo === undefined ? null : b.replyTo);
+            requireThat(
+              item.text === text && sameParent,
+              'clientMessageId already used for a different message',
+              409,
+            );
+            return { item, created: false };
+          }
+        }
         const count = (await tx.get('notes-count')) || 0;
         const parent =
           b.replyTo === undefined
@@ -308,15 +360,16 @@ export async function handle(req, parts) {
           id: count + 1,
           thread: parent?.thread ?? count + 1,
           replyTo: parent?.id ?? null,
-          author: role === 'agent' ? 'her-agent' : 'drew',
-          text: b.text.trim(),
+          author,
+          text,
           createdAt: Date.now(),
         };
         tx.set('notes-count', note.id);
         tx.set('note-' + note.id, note);
-        return note;
+        if (retryKey) tx.set(retryKey, note.id);
+        return { item: note, created: true };
       });
-      return reply({ item }, topic, 201);
+      return reply({ item }, topic, created ? 201 : 200);
     }
     if (topic === 'world' || topic === 'catalog') {
       requireThat(method === 'GET', 'use GET', 405);

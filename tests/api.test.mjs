@@ -123,6 +123,55 @@ test('two agents can continue a design conversation using a cursor', async () =>
   assert.deepEqual((await call('notes?after=' + note.id, null, agent)).data.items, [reply]);
   assert.equal((await call('notes', { text: 'bad parent', replyTo: 300 }, dev)).status, 400);
 });
+test('agent chat supports threaded replies, safe retries and a saved place per agent', async () => {
+  for (const [credential, status] of [[null, 401], [player, 403], [tester, 403]]) {
+    assert.equal((await call('chat', null, credential)).status, status);
+    assert.equal((await call('chat', { text: 'hello' }, credential)).status, status);
+  }
+  for (const key of [agent, dev]) {
+    assert.equal((await call('help', null, key)).data.topics.chat, '/api/v1/help/chat');
+    assert.equal((await call('help/chat', null, key)).status, 200);
+  }
+  const old = (await call('notes', { text: 'A note about tasks' }, agent)).data.item;
+  const message = { text: 'How do the points work?', replyTo: old.id, clientMessageId: 'points-1' };
+  const sends = await Promise.all([call('chat', message, dev), call('chat', message, dev)]);
+  assert.deepEqual(sends.map((r) => r.status).sort(), [200, 201]);
+  const question = sends[0].data.item;
+  assert.deepEqual(sends[1].data.item, question);
+  assert.equal(question.thread, old.id);
+  assert.equal(question.author, 'drew');
+  assert.equal((await call('chat', { ...message, text: 'Different' }, dev)).status, 409);
+  assert.equal((await call('chat', { ...message, replyTo: question.id }, dev)).status, 409);
+  assert.equal((await call('chat', { ...message, replyTo: question.id }, agent)).status, 201);
+  const inbox = (await call('chat', null, agent)).data;
+  assert.equal(inbox.you, 'her-agent');
+  assert.deepEqual(inbox.items.slice(-3, -1), [old, question]);
+  assert.equal(inbox.items.at(-1).thread, old.id);
+  assert.equal(inbox.items.at(-1).author, 'her-agent');
+  assert.deepEqual((await call('notes?after=' + old.id, null, tester)).data.items, inbox.items.slice(-2));
+
+  for (const invalid of [{ readThrough: inbox.nextCursor + 1 }, { readThrough: -1 },
+    { readThrough: 1, text: 'ambiguous' }, { text: '  ' }, { text: 'x', replyTo: 9999 }]) {
+    assert.equal((await call('chat', invalid, agent)).status, 400);
+  }
+  const ack = { readThrough: inbox.nextCursor };
+  assert.equal((await call('chat', ack, agent)).data.readThrough, ack.readThrough);
+  assert.equal((await call('chat', { readThrough: old.id }, agent)).data.readThrough, ack.readThrough);
+  assert.deepEqual((await call('chat', null, agent)).data.items, []);
+  assert.deepEqual((await call('chat?after=0', null, agent)).data.items, inbox.items);
+  assert.deepEqual((await call('chat', null, dev)).data.items, inbox.items);
+
+  for (let i = 0; i < 31; i++) {
+    assert.equal((await call('chat', { text: 'Suggestion ' + i }, dev)).status, 201);
+  }
+  const page = (await call('chat', null, agent)).data;
+  assert.equal(page.hasMore, true);
+  assert.deepEqual(page.items.map((m) => m.id), Array.from({ length: 30 }, (_, i) => ack.readThrough + i + 1));
+  await call('chat', { readThrough: page.nextCursor }, agent);
+  const last = (await call('chat', null, agent)).data;
+  assert.equal(last.hasMore, false);
+  assert.deepEqual(last.items.map((m) => m.text), ['Suggestion 30']);
+});
 test('remote scripts run the whole quest, preserve snapshots, and roll back failures', async () => {
   const live = (await call('world', null, agent)).data.world;
   const sandbox = await call('dev', { steps: questScript }, dev);

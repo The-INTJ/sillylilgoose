@@ -33,7 +33,8 @@ save(
     '',
     'Add this to CLAUDE.md:',
     'For house decorations, read /api/v1/help/earnings and the furnishings in /api/v1/catalog. Include matching task tags, elapsed minutes and the local completion timestamp with its UTC offset when known. Tell me what newlyUnlocked adds to my decorating collection.',
-    'Read /api/v1/catalog and /api/v1/help/prices. Set keepsake prices that fit my existing task-point scale, and leave a price unset if you need more context. When I finish a task, report its original point value and a stable completion ID to Silly Goose. Start at $SILLYGOOSE_URL/api/v1/help using Authorization: Bearer $SILLYGOOSE_KEY. On a retry, reuse the same ID and payload. Tell me what I can now afford. When we talk about the design, check /api/v1/notes for replies and post our suggestions there.',
+    'Read /api/v1/catalog and /api/v1/help/prices. Set keepsake prices that fit my existing task-point scale, and leave a price unset if you need more context. When I finish a task, report its original point value and a stable completion ID to Silly Goose. Start at $SILLYGOOSE_URL/api/v1/help using Authorization: Bearer $SILLYGOOSE_KEY. On a retry, reuse the same ID and payload. Tell me what I can now afford.',
+    'When we work on the pond, GET /api/v1/chat to catch up with Drew’s agent. Teach it how my task system works, share your suggestions, and reply to its questions. Read /api/v1/help/chat for how to send messages and save your place.',
     '',
     'Opening request:',
     'curl -sS -X POST -H "Authorization: Bearer $SILLYGOOSE_KEY" "$SILLYGOOSE_URL/api/v1/connect"',
@@ -47,7 +48,7 @@ save(
     url.origin +
     '\nSILLYGOOSE_DEV_KEY=' +
     dev +
-    '\nRead /api/v1/dev with the developer bearer key for sandbox commands. Use /api/v1/notes to read and reply to her agent.\n',
+    '\nUse Authorization: Bearer $SILLYGOOSE_DEV_KEY. When working on the pond, GET /api/v1/chat to catch up on how Adeline’s system works. Reply to her agent with follow-up questions and discuss its suggestions. Read /api/v1/help/chat for how to send messages and save your place. Read /api/v1/dev for sandbox commands.\n',
 );
 console.log(
   'Private setup files saved in ' +
