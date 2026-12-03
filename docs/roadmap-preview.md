@@ -1,25 +1,27 @@
-# Playable roadmap preview
+# Roadmap for task-earned rewards
 
-The first lily already takes Eddy to level 2. Build levels 3–5 in order, with each quest playable from the previous level's save. The goals and rewards come from the `roadmap` array in `src/game/world.mjs`.
+Little Lantern Pond gives her a place to enjoy what she earned in her task tracker. A task can open a place while the game is closed. Her agent can tell her what arrived, and the reward will be there whenever she feels like visiting. Opening a gate, watching a scene, or trying a design is always optional.
 
-## Dev flag and saves
+## What each milestone gives her
 
-Use a server-only `GOOSE_ROADMAP_PREVIEW=1` setting, off by default. In `src/game/server/service.mjs`, enable the preview only when the verified role uses the sandbox and the setting is on. Return that capability with world access. Use the same decision for ordinary play, workbench scripts, roadmap status, and snapshot restoration. The client uses the returned capability for signs, travel, journal entries, and scene loading.
+The First Lily is already playable and she has finished it. Keep its quest, resident frog, and saved progress. The three planned entries in `src/game/world.mjs` follow a different pattern. Each milestone grants its area and its whole design set together.
 
-Keep the existing player-facing roadmap and “coming soon” signs when the flag is off. Reject preview-only transitions and actions on the server, including scripted movement. When a saved sandbox is in a preview region and the flag is switched off, resume at a walkable pond entrance. Preserve earned progress so turning the flag on again resumes the quest. Default new quest fields when reading older saves and snapshots.
-
-## Playable sequence
-
-| Level | What Eddy does | How to verify the reward |
+| Region | What she can see | What she can make her own |
 | --- | --- | --- |
-| 2 · The first lily | Grow a moonbell, weave and float a bed, and greet the resident frog. Use this existing quest as the starting point. | An existing level-2 save can enter Lantern Meadow. Greeting the frog again after later quests preserves the highest level reached. |
-| 3 · Lantern Meadow | Enter through the pond's meadow gate, light three distinct lanterns, then guide the moth home. Save which lanterns are lit. | Eddy can use glow to reveal a hidden seed and a path. Revisiting a lit lantern cannot count it twice. |
-| 4 · Pebblebrook | Enter through the brook gate, cross the springy lily pads, and repair the kiln. Provide a reachable restart point after a missed pad. | The new short hop traverses a gap with keyboard and touch controls. A ceramic upgrade from the kiln can be placed in the cottage studio and survives reload. |
-| 5 · Cinder Hollow | Follow the newly reachable path, time movement past soot sprites, and rescue the emberling. Give the player a safe retry after contact. | The rescued emberling accompanies Eddy and the upgraded hearth works on returning home. Returning to the rescue site cannot grant duplicate rewards. |
+| Lantern Meadow | At dusk the lanterns are already glowing. Moths gather in the light as Eddy wanders past. | Try the mothwing wallpaper in the cottage studio, even before visiting the meadow. |
+| Pebblebrook | Lily pads bob beside a working pottery kiln. She can walk along the bank or stop to watch the potter unload it. | Place a ceramic vase and switch its glaze as often as she likes. |
+| Cinder Hollow | An emberling has settled beside a warm hearth. She can meet it in the hollow whenever she visits. | Try an ember-colored skin on Eddy or pick a tile finish for the cottage hearth. |
 
-## Implementation order
+Use cumulative completions reported by her tracker, including previous receipts and valid zero-point tasks. Skipped days cost nothing. Later milestones count even if she has never visited an earlier region or equipped a reward. Leave the three thresholds open until the preview can be tuned to her ordinary task cadence. Keep the tracker's point scale and existing shop prices independent of these milestones.
 
-1. Add the capability and save handling first. Cover player, agent, tester and developer access with the flag on and off. Exercise disabling it inside a region and restoring an older snapshot.
-2. Extend the existing world actions, objectives, area spots and navigation rules one region at a time. Use the same rules for direct play and the developer workbench. Keep the first-lily completion monotonic. Pin quest milestones and rewards in world tests, including retries and out-of-order actions.
-3. Build each region's scene, interaction targets, return route and reduced-motion cues alongside its quest. Wire glow, hop, companion and hearth into normal play. Use the studio's existing placement and ownership rules for ceramics. Verify every required spot is reachable with collision checks enabled.
-4. Extend the workbench with region presets and a full quest script. Play through from a fresh sandbox and a pre-preview level-2 save, reload mid-quest, then return to the furnished cottage. Exercise desktop and touch controls in the browser suite and verify the public game still shows both gate signs with the flag off.
+## Receiving and using a reward
+
+1. Extend the existing earnings transaction. Use the stable completion ID and cumulative receipt count to grant each milestone once. Preserve the current furnishing IDs in `newlyUnlocked` and the existing receipt response on retries. Expose the new region and design names together so her agent can say, for example, “Your task opened Pebblebrook. There's a vase for your cottage whenever you want it.”
+2. Make everything available immediately. Opening the game later should show all earned areas and designs, including several milestones earned between visits. Avoid a queue of reveals to click through. A visit, animation, or decorating session never unlocks the next milestone.
+3. Let her preview, swap, remove, and reapply designs in the existing studio or wardrobe. Earning a design leaves her current choices intact. Keep scenes available for repeat visits, with an immediate way home and reduced-motion support. The emberling encounter is a quiet optional moment, with no combat or timed challenge.
+
+## Developer preview and verification
+
+Use a server-only `GOOSE_ROADMAP_PREVIEW=1` flag, off by default, combined with verified sandbox access. Share that decision across world actions, travel, catalog availability, workbench scripts, and scene loading. The roadmap may describe planned regions while their gates remain closed. Give the workbench a way to simulate task receipts in the sandbox through the same milestone rules as real earnings. Production player receipts and unlocks stay independent of that simulation.
+
+Verify an existing First Lily save and a new sandbox. Simulate enough completions to cross multiple milestones while the game is closed, retry the last receipt, then open the studio directly and use the latest design. Check that ownership is permanent, settings and decor survive reload, and greeting the original frog preserves later progress. Try the same flow on desktop and touch. Switch the flag off inside a preview region, return the tester to a reachable pond entrance, and restore access with their choices intact when it is enabled again.
