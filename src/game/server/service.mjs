@@ -62,7 +62,7 @@ const topics = {
       task: { tags: ['creative', 'focus'], minutes: 30, completedAt: '2026-12-02T19:15:00-05:00' },
     },
     description:
-      'Only her agent may report completions. Reuse the original ID and payload on retry. The optional task object accepts lowercase tags (home, creative and focus trigger rules), whole elapsed minutes, and completedAt as ISO local time with an explicit offset. Evening rewards use the local hour in that timestamp. Send zero points with task metadata for an unscored task. Each receipt lists newlyUnlocked furnishing IDs. With roadmap preview enabled, tester and developer credentials can report simulated tasks to a separate sandbox ledger. The regions array lists newly opened places and their designs. GET lists receipts newest first, using before for older entries.',
+      'Only her agent may report completions. Reuse the original ID and payload on retry. The optional task object accepts lowercase tags (home, creative and focus trigger rules), whole elapsed minutes, and completedAt as ISO local time with an explicit offset. Evening rewards use the local hour in that timestamp. Send zero points with task metadata for an unscored task. Each receipt lists newlyUnlocked furnishing IDs. GET lists receipts newest first, using before for older entries.',
   },
   notes: {
     routes: ['POST /api/v1/notes', 'GET /api/v1/notes?after=0'],
@@ -227,7 +227,12 @@ export async function handle(req, parts) {
           role ? 'unavailable topic' : 'send your bearer key',
           role ? 403 : 401,
         );
-        return reply({ topic: parts[1], ...topics[parts[1]] }, parts[1]);
+        const details = topics[parts[1]];
+        if (preview && parts[1] === 'earnings') {
+          return reply({ topic: 'earnings', ...details, description:
+            'Report simulated completions to the sandbox ledger. Reuse the original ID and payload on retry. Each milestone receipt lists the newly opened regions and their designs.' }, 'earnings');
+        }
+        return reply({ topic: parts[1], ...details }, parts[1]);
       }
       return reply(
         {

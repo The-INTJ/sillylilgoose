@@ -127,29 +127,37 @@ export const roadmap = [
     level: 3,
     name: 'lantern meadow',
     status: 'planned',
-    goal: 'a real-life task milestone opens the lantern meadow',
-    reward: 'visit the moths at dusk or try mothwing wallpaper in the cottage',
+    goal: 'light three lanterns and guide a moth home',
+    reward: 'glow to reveal hidden seeds and paths',
   },
   {
     level: 4,
     name: 'pebblebrook',
     status: 'planned',
-    goal: 'a later task milestone opens the brookside pottery',
-    reward: 'watch the lily pads bob or choose a glaze for a cottage vase',
+    goal: 'cross springy lily pads and repair the kiln',
+    reward: 'a short hop and ceramic cottage upgrades',
   },
   {
     level: 5,
     name: 'cinder hollow',
     status: 'planned',
-    goal: 'a later task milestone opens cinder hollow',
-    reward: 'meet the emberling, try its ember-colored look on Eddy, or choose hearth tiles',
+    goal: 'dodge soot sprites and rescue an emberling',
+    reward: 'an ember companion and an upgraded hearth',
   },
 ];
 export function roadmapFor(world) {
   if (!world.roadmapPreview) return roadmap;
   return roadmap.map((entry) => {
     const region = regions.find((r) => r.level === entry.level);
-    return region ? { ...entry, area: region.id, tasks: region.tasks, status: regionOpen(world, region.id) ? 'open' : 'task milestone' } : entry;
+    if (!region) return entry;
+    return {
+      ...entry,
+      area: region.id,
+      goal: region.goal,
+      reward: region.reward,
+      tasks: region.tasks,
+      status: regionOpen(world, region.id) ? 'open' : 'task milestone',
+    };
   });
 }
 export const spots = {

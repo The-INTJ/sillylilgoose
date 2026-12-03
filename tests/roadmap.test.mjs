@@ -30,7 +30,7 @@ test('task receipts open each sandbox region and its designs, independently of v
         headers,
         body: body && JSON.stringify(body),
       }),
-      [route],
+      route.split('/'),
     );
     const data = await response.json();
     assert.equal(response.status, status, route + ' ' + JSON.stringify(data.error));
@@ -61,7 +61,14 @@ test('task receipts open each sandbox region and its designs, independently of v
     409,
   );
   assert.ok(!(await request('catalog', player)).furnishings.some((f) => f.region));
-  assert.ok(!(await request('roadmap', 'agent')).levels.some((r) => r.tasks));
+  for (const who of [player, 'agent']) {
+    const { levels } = await request('roadmap', who);
+    assert.ok(!levels.some((r) => r.tasks));
+    assert.equal(levels[1].goal, 'light three lanterns and guide a moth home');
+    assert.doesNotMatch((await request('help/earnings', who)).description, /sandbox/i);
+  }
+  assert.equal((await request('roadmap', tester)).levels[1].goal, regions[0].goal);
+  assert.match((await request('help/earnings', tester)).description, /sandbox ledger/);
 
   // A pre-preview save with two recorded completions already counts toward the first region.
   const legacy = preset('frog at home');
