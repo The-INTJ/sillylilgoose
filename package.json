@@ -5,6 +5,7 @@
     "start": "next start",
     "lint": "eslint . --ext .js,.jsx,.ts,.tsx",
     "preview": "node scripts/preview.mjs",
+    "preview:roadmap": "node scripts/preview.mjs --roadmap",
     "test": "node --test tests/*.test.mjs",
     "test:browser": "node tests/browser.mjs",
     "agent:setup": "node scripts/agent-setup.mjs"
