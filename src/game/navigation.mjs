@@ -91,18 +91,44 @@ export function clearSegment(area, a, b, collisions = true, obstacles = []) {
       return false;
   return true;
 }
+function nearestQuarter(value) {
+  const lower = Math.floor(value * 4) / 4;
+  return lower + (value - lower > 0.125 ? 0.25 : 0);
+}
+
+function nearestReachableCell(area, start, collisions, obstacles) {
+  if (!validPosition(start)) return null;
+  const nearest = [nearestQuarter(start[0]), nearestQuarter(start[1])];
+  if (clearSegment(area, start, nearest, collisions, obstacles)) return nearest;
+
+  // Scan in lattice order so equal distances favor lower x, then lower z.
+  let bestDistanceSquared = Infinity;
+  let best = null;
+  const candidate = [0, 0];
+  for (let x = -4.5; x <= 4.5; x += 0.25) {
+    const dx = x - start[0];
+    if (dx * dx >= bestDistanceSquared) continue;
+    candidate[0] = x;
+    for (let z = -2.5; z <= 2.5; z += 0.25) {
+      const dz = z - start[1];
+      const distanceSquared = dx * dx + dz * dz;
+      if (distanceSquared >= bestDistanceSquared) continue;
+      candidate[1] = z;
+      if (clearSegment(area, start, candidate, collisions, obstacles)) {
+        bestDistanceSquared = distanceSquared;
+        best = [x, z];
+      }
+    }
+  }
+  return best;
+}
+
 // Direct steering is continuous. Only obstacle routing uses a quarter-unit search lattice.
 export function pathTo(area, start, dest, collisions = true, obstacles = []) {
   if (!validPosition(dest) || !walkable(area, ...dest, collisions, obstacles)) return null;
   if (clearSegment(area, start, dest, collisions, obstacles))
     return String(start) === String(dest) ? [] : [dest];
-  const grid = [];
-  for (let x = -4.5; x <= 4.5; x += 0.25) for (let z = -2.5; z <= 2.5; z += 0.25) grid.push([x, z]);
-  grid.sort(
-    (a, b) =>
-      Math.hypot(a[0] - start[0], a[1] - start[1]) - Math.hypot(b[0] - start[0], b[1] - start[1]),
-  );
-  const first = grid.find((p) => clearSegment(area, start, p, collisions, obstacles));
+  const first = nearestReachableCell(area, start, collisions, obstacles);
   if (!first) return null;
   const queue = [first],
     previous = new Map([[String(first), null]]);
